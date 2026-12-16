@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#2f7d5b" />
+    <meta name="description" content="生物基礎・化学基礎（共通テスト対策）の実験問題・計算問題と、実験を再現するシミュレーション" />
+    <title>生物基礎 実験ラボ</title>
+    <meta
+      name="claude:search"
+      content="生物基礎と化学基礎の共通テスト対策アプリ。生物基礎は酵素、体細胞分裂、DNA抽出、腎臓、血糖調節、免疫、遷移、生態系などの実験問題、化学基礎は物質量、溶液の濃度、中和滴定、化学反応の量的関係、酸化還元滴定の実験・計算問題を解き、途中式つきの解説を読み、実験の様子をアニメーションのシミュレーションで再現できる。アプリ内で科目を切り替えられる。"
+    />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="icon" href="assets/icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <header class="app-header">
+      <a href="#home" class="brand">
+        <img src="assets/icon.svg" alt="" width="28" height="28" />
+        <span class="brand-name">生物基礎 実験ラボ</span>
+      </a>
+      <nav class="subject-switch" aria-label="科目の切り替え">
+        <a href="#home" data-subject="bio">生物基礎</a>
+        <a href="#c-home" data-subject="chem">化学基礎</a>
+      </nav>
+      <nav class="tabs" aria-label="メインメニュー">
+        <a href="#home" data-tab="problems">問題演習</a>
+        <a href="#sims" data-tab="sims">授業用シミュレーション</a>
+        <a href="#record" data-tab="record">学習記録</a>
+      </nav>
+    </header>
+    <main id="app" tabindex="-1">
+      <p class="loading">読み込み中…</p>
+    </main>
+    <footer class="app-footer">
+      <small>問題はすべてオリジナルです。模試の問題を追加するときは、自分の学習用の範囲で使ってください。</small>
+    </footer>
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>

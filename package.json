@@ -1,0 +1,12 @@
+{
+  "name": "seibutsu-kiso-jikken",
+  "version": "0.1.0",
+  "private": true,
+  "description": "生物基礎・化学基礎（共通テスト対策）の実験問題・計算問題と実験シミュレーションのWebアプリ",
+  "type": "module",
+  "scripts": {
+    "start": "python3 -m http.server 8000",
+    "validate": "node scripts/validate.mjs",
+    "smoke": "node scripts/smoke-sims.mjs"
+  }
+}

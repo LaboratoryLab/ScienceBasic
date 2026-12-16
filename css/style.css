@@ -1,0 +1,874 @@
+:root {
+  --green: #2f7d5b;
+  --green-soft: #e6f4ec;
+  --ink: #1f2a24;
+  --muted: #5d6b63;
+  --line: #d8e2dc;
+  --bg: #f6f8f7;
+  --card: #ffffff;
+  --ok: #1f8a4c;
+  --ng: #c2412d;
+  --warn: #b7791f;
+  --radius: 12px;
+  font-family: "Hiragino Sans", "Noto Sans JP", "Yu Gothic UI", system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+  line-height: 1.75;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+a {
+  color: var(--green);
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 20px;
+  padding: 10px 16px;
+  background: var(--card);
+  border-bottom: 1px solid var(--line);
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  text-decoration: none;
+  color: var(--ink);
+}
+
+.tabs {
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+}
+
+.tabs a {
+  padding: 6px 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--muted);
+  white-space: nowrap;
+  font-size: 0.95rem;
+}
+
+.tabs a.active {
+  background: var(--green-soft);
+  color: var(--green);
+  font-weight: 700;
+}
+
+main {
+  flex: 1;
+  width: 100%;
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 16px;
+  outline: none;
+}
+
+.app-footer {
+  text-align: center;
+  color: var(--muted);
+  padding: 16px;
+}
+
+h1 {
+  font-size: 1.4rem;
+  margin: 0.4em 0;
+}
+
+h2 {
+  font-size: 1.15rem;
+  margin: 1.2em 0 0.5em;
+}
+
+.lead-note {
+  color: var(--muted);
+  margin-top: 0;
+}
+
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 12px 0;
+}
+
+.chip {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 4px 12px;
+  font: inherit;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.chip[aria-pressed="true"] {
+  background: var(--green);
+  border-color: var(--green);
+  color: #fff;
+}
+
+.card-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.card {
+  display: block;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 14px 16px;
+  text-decoration: none;
+  color: var(--ink);
+  transition:
+    box-shadow 0.15s,
+    transform 0.15s;
+}
+
+.card:hover {
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.08);
+  transform: translateY(-1px);
+}
+
+.card h3 {
+  margin: 4px 0;
+  font-size: 1.05rem;
+}
+
+.card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 0.78rem;
+}
+
+.badge {
+  padding: 1px 8px;
+  border-radius: 6px;
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.badge.done {
+  background: #e3f1fb;
+  color: #1f5f8b;
+}
+
+.badge.stars {
+  background: #fdf3e1;
+  color: var(--warn);
+}
+
+.panel {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 16px;
+  margin: 12px 0;
+}
+
+.panel > :first-child {
+  margin-top: 0;
+}
+
+.lead p {
+  margin: 0 0 0.6em;
+}
+
+.question {
+  border-top: 1px dashed var(--line);
+  padding-top: 12px;
+  margin-top: 12px;
+}
+
+.question:first-of-type {
+  border-top: none;
+  margin-top: 0;
+}
+
+.q-label {
+  font-weight: 700;
+  color: var(--green);
+}
+
+.choices {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+  display: grid;
+  gap: 6px;
+}
+
+.choices label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+  background: #fff;
+}
+
+.choices label:hover {
+  border-color: var(--green);
+}
+
+.choices input {
+  margin-top: 0.45em;
+}
+
+.choices .num {
+  font-weight: 700;
+  min-width: 1.4em;
+}
+
+.choices.cols label,
+.choices .choice-head {
+  display: grid;
+  grid-template-columns: 1.1em 1.5em repeat(var(--cols), minmax(0, 1fr));
+  column-gap: 10px;
+  align-items: center;
+}
+
+.choices.cols input {
+  margin: 0;
+}
+
+.choices .choice-head {
+  padding: 0 11px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.choices .choice-head .pad {
+  grid-column: span 2;
+}
+
+.choices.cols .cell {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+
+.choices label.correct {
+  border-color: var(--ok);
+  background: #ecf8f0;
+}
+
+.choices label.wrong {
+  border-color: var(--ng);
+  background: #fcefec;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 8px;
+  padding: 8px 16px;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+  background: var(--green);
+  color: #fff;
+}
+
+.btn.secondary {
+  background: var(--green-soft);
+  color: var(--green);
+}
+
+.btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.result {
+  margin-top: 8px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.result .verdict {
+  font-weight: 700;
+}
+
+.result .verdict.ok {
+  color: var(--ok);
+}
+
+.result .verdict.ng {
+  color: var(--ng);
+}
+
+.points {
+  margin: 0;
+  padding-left: 1.2em;
+}
+
+.nav-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 16px 0;
+  flex-wrap: wrap;
+}
+
+/* シミュレーション共通 */
+.sim {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+  margin: 12px 0;
+}
+
+.sim-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.sim-title::before {
+  content: "▶";
+  color: var(--green);
+  font-size: 0.8em;
+}
+
+.sim canvas,
+.sim svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  background: #fbfdfc;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  touch-action: manipulation;
+}
+
+.sim-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  margin-top: 10px;
+  align-items: center;
+}
+
+.sim-controls label {
+  display: flex;
+  flex-direction: column;
+  font-size: 0.85rem;
+  color: var(--muted);
+  min-width: 160px;
+  flex: 1;
+}
+
+.sim-controls label output {
+  color: var(--ink);
+  font-weight: 700;
+}
+
+.sim-controls input[type="range"] {
+  width: 100%;
+  accent-color: var(--green);
+}
+
+.sim-controls select {
+  font: inherit;
+  padding: 4px 6px;
+}
+
+.sim-note {
+  font-size: 0.88rem;
+  color: var(--muted);
+  margin: 8px 0 0;
+}
+
+.media-list figure {
+  margin: 0 0 12px;
+}
+
+.media-list img,
+.media-list video {
+  max-width: 100%;
+  border-radius: 8px;
+}
+
+.media-list figcaption {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.table-wrap {
+  overflow-x: auto;
+  margin: 0.5em 0 0.8em;
+  -webkit-overflow-scrolling: touch;
+}
+
+table.data {
+  border-collapse: collapse;
+  background: var(--card);
+  font-size: 0.95rem;
+  line-height: 1.5;
+}
+
+table.data th,
+table.data td {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: center;
+  vertical-align: middle;
+  min-width: 3.2em;
+}
+
+table.data thead th {
+  background: var(--green-soft);
+  font-weight: 600;
+}
+
+table.data tbody th {
+  background: #f3f6f4;
+  font-weight: 600;
+  text-align: left;
+}
+
+table.record {
+  width: 100%;
+  border-collapse: collapse;
+  background: var(--card);
+}
+
+table.record th,
+table.record td {
+  border-bottom: 1px solid var(--line);
+  padding: 6px 8px;
+  text-align: left;
+  font-size: 0.92rem;
+}
+
+.error {
+  color: var(--ng);
+}
+
+.sim-rotate {
+  display: none;
+  font-size: 0.85rem;
+  color: var(--muted);
+  margin: 0 0 6px;
+}
+
+@media (max-width: 600px) {
+  main {
+    padding: 10px;
+  }
+
+  /* シミュレーションは画面の幅いっぱいまで広げて、図を少しでも大きく見せる */
+  .sim {
+    margin: 12px -6px;
+    padding: 8px 6px;
+  }
+
+  /* iPhoneは16px未満の入力欄を選ぶと画面が勝手に拡大されるので、16pxにそろえる */
+  .sim-controls select,
+  input[type="text"],
+  input[type="number"] {
+    font-size: 16px;
+  }
+
+  h1 {
+    font-size: 1.2rem;
+  }
+}
+
+@media (max-width: 600px) and (orientation: portrait) {
+  .sim-rotate {
+    display: block;
+  }
+}
+
+/* 科目の切り替え。化学基礎では色を青系にする（--green を差し替える） */
+body[data-subject="chem"] {
+  --green: #2f6fb3;
+  --green-soft: #e4eef9;
+}
+
+.subject-switch {
+  display: inline-flex;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 2px;
+  background: var(--bg);
+}
+
+.subject-switch a {
+  padding: 4px 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  white-space: nowrap;
+}
+
+.subject-switch a.active {
+  background: var(--green);
+  color: #fff;
+  font-weight: 700;
+}
+
+.badge.calc {
+  background: #f3e9fb;
+  color: #6a3d9a;
+}
+
+/* 数値で答える問題 */
+.num-answer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 8px 0;
+}
+
+.num-input {
+  font: inherit;
+  font-size: 1.05rem;
+  width: 7.5em;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+}
+
+.num-input.exp {
+  width: 3.6em;
+  font-size: 0.95rem;
+  padding: 3px 6px;
+}
+
+.num-input.correct {
+  border-color: var(--ok);
+  background: #e9f6ee;
+}
+
+.num-input.wrong {
+  border-color: var(--ng);
+  background: #fbecea;
+}
+
+.num-unit,
+.times {
+  font-weight: 700;
+}
+
+.btn.small {
+  padding: 4px 10px;
+  font-size: 0.9rem;
+}
+
+.hint-row {
+  margin: 4px 0;
+}
+
+.steps-title {
+  font-size: 1rem;
+  margin: 10px 0 2px;
+}
+
+.steps {
+  margin: 4px 0;
+  padding: 8px 12px 8px 2.2em;
+  border-left: 3px solid var(--green);
+  background: var(--bg);
+  border-radius: 0 8px 8px 0;
+}
+
+.steps li + li {
+  margin-top: 2px;
+}
+
+/* シミュレーションの中で、選んだ内容によって入れ替わる操作部品のまとまり */
+.sim-controls-inner {
+  display: contents;
+}
+
+/* ---------- 共通テストの大問ごとの一覧 ---------- */
+.daimon {
+  margin: 20px 0 8px;
+}
+
+.daimon-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  border-bottom: 2px solid var(--line);
+  padding-bottom: 6px;
+}
+
+.daimon-title small {
+  font-size: 0.8rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.daimon-no,
+.badge.daimon-badge {
+  background: var(--green);
+  color: #fff;
+}
+
+.daimon-no {
+  font-size: 0.85rem;
+  padding: 2px 10px;
+  border-radius: 999px;
+}
+
+/* ---------- 解説の中のシミュレーション ---------- */
+.a-sims-wrap {
+  margin: 12px 0;
+}
+
+/* ---------- 授業用ページの問題（開いて解く） ---------- */
+.lesson-problem {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  margin: 12px 0;
+}
+
+.lesson-problem > summary {
+  cursor: pointer;
+  padding: 12px 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-weight: 700;
+}
+
+.lesson-problem .badges {
+  margin: 0;
+}
+
+.lp-body {
+  padding: 0 12px 4px;
+}
+
+/* 授業用：1問ずつ答え合わせするボタン */
+.check-row {
+  margin: 10px 0 4px;
+}
+
+/* ---------- 類似問題（次のステップ）：元の問題のカードの下から少しずれて重なる ---------- */
+.stack {
+  display: flex;
+  flex-direction: column;
+}
+
+.stack > .card:first-child {
+  position: relative;
+  z-index: 2;
+}
+
+.next-card {
+  position: relative;
+  margin: -14px 0 0 14px;
+  padding-top: 22px;
+  background: #fbf7ee;
+  border-color: #e6d9b8;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+}
+
+.stack .next-card + .next-card,
+.next-area .next-card + .next-card {
+  margin-left: 28px;
+}
+
+.next-card h3 {
+  font-size: 0.98rem;
+}
+
+.next-card .badge.done {
+  margin-left: 6px;
+  font-size: 0.78rem;
+}
+
+.next-label,
+.badge.next-badge {
+  display: inline-block;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: #f3e3bf;
+  color: #7a5a12;
+  font-size: 0.78rem;
+  font-weight: bold;
+}
+
+.next-row .next-label {
+  margin-right: 6px;
+}
+
+.next-row td:first-child {
+  padding-left: 20px;
+}
+
+/* 問題ページ：解いたあと、問題の下端に少し重ねて出す */
+.next-area {
+  position: relative;
+  margin: -10px 0 16px 0;
+}
+
+.next-area .next-note {
+  margin: 18px 0 0 14px;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.next-area .next-card {
+  margin-top: 6px;
+}
+
+.next-area.appear .next-card {
+  animation: next-in 0.35s ease-out both;
+}
+
+@keyframes next-in {
+  from {
+    opacity: 0;
+    transform: translate(-10px, -14px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .next-area.appear .next-card {
+    animation: none;
+  }
+}
+
+/* 学習記録：前回まちがえた問題・前に間違えた問題 */
+.badge.done.miss {
+  background: #fde9e5;
+  color: var(--ng);
+}
+
+.badge.miss-before {
+  background: #fdf3e1;
+  color: var(--warn);
+}
+
+.chip.review-chip {
+  border-color: #efc2b9;
+  color: var(--ng);
+}
+
+.chip.review-chip[aria-pressed="true"] {
+  background: var(--ng);
+  border-color: var(--ng);
+  color: #fff;
+}
+
+.restored-note {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #e3f1fb;
+  color: #1f5f8b;
+  font-size: 0.9rem;
+}
+
+.record-summary {
+  margin: 4px 0 8px;
+}
+
+table.record tr[data-miss] td:nth-child(2) {
+  color: var(--ng);
+}
+
+/* 数値の入力が読めないときの注意（採点はしない） */
+.input-warn {
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fdf3e1;
+  color: #8a5a12;
+  font-size: 0.9rem;
+}
+
+/* シミュレーションを画面いっぱいに大きく出す */
+.sim-title .sim-zoom {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.sim.full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  margin: 0;
+  padding: 8px 12px 16px;
+  background: var(--card);
+  overflow: auto;
+  border-radius: 0;
+}
+
+.sim.full canvas {
+  width: min(100%, calc((100dvh - 64px) * var(--ar, 1.8)));
+  margin: 0 auto;
+}
+
+@media (orientation: portrait) {
+  .sim.full .sim-rotate {
+    display: block;
+  }
+}
+
+@media (orientation: landscape) {
+  .sim.full .sim-rotate {
+    display: none;
+  }
+}
+
+body.sim-open {
+  overflow: hidden;
+}
