@@ -34,11 +34,16 @@ export function bodyTemp(T) {
   return 37 + (T - E) * 0.25;
 }
 
+// 問題演習の表の外気温（グラフに目盛りの点を置く）
+const PRACTICE_T = [5, 10, 18, 26, 30, 33, 36, 39];
+export const PRESETS = ["heat-balance-01-p"];
+
 export default {
-  mount(root) {
-    const { ctx, W, H } = createCanvas(root, 720, 400, "外気温を変えたときの熱産生量と熱放散量、体温の変化のグラフ");
+  mount(root, { preset } = {}) {
+    const { ctx, W, H } = createCanvas(root, 720, 420, "外気温を変えたときの熱産生量と熱放散量、体温の変化のグラフ");
     const ui = controls(root);
-    const st = { T: 20 };
+    const prac = preset === "heat-balance-01-p";
+    const st = { T: prac ? 33 : 20 };
     slider(ui, { label: "外気温", min: 0, max: 42, step: 0.5, value: st.T, format: (v) => `${v} ℃`, onInput: (v) => (st.T = v) });
     note(
       root,
@@ -49,7 +54,16 @@ export default {
     function draw() {
       ctx.clearRect(0, 0, W, H);
       const box = { x: 50, y: 40, w: 400, h: 290 };
-      const { px, py } = axes(ctx, box, { xMin: 0, xMax: 42, yMin: -30, yMax: 130, xLabel: "外気温（℃）", yLabel: "熱量（相対値）", xTicks: [0, 10, 20, 30, 40], yTicks: [0, 50, 100] });
+      const { px, py } = axes(ctx, box, {
+        xMin: 0,
+        xMax: 42,
+        yMin: -30,
+        yMax: 130,
+        xLabel: "外気温（℃）",
+        yLabel: "熱量（相対値）",
+        xTicks: [0, 10, 20, 30, 40],
+        yTicks: [0, 50, 100],
+      });
       ctx.strokeStyle = COLORS.muted;
       ctx.beginPath();
       ctx.moveTo(box.x, py(0));
@@ -70,6 +84,23 @@ export default {
         ctx.stroke();
         ctx.setLineDash([]);
         text(ctx, name, px(v), box.y - 4, { size: 11, align: "center", color: COLORS.muted });
+      }
+      if (prac) {
+        // 表の外気温での値（点）
+        for (const t of PRACTICE_T) {
+          for (const [f, col] of [
+            [production, COLORS.red],
+            [evaporation, COLORS.blue],
+            [nonEvaporation, COLORS.orange],
+          ]) {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.arc(px(t), py(f(t)), 3.5, 0, Math.PI * 2);
+            ctx.fill();
+          }
+          text(ctx, String(t), px(t), box.y + box.h + 48, { size: 12, align: "center", color: COLORS.purple });
+        }
+        text(ctx, "点：表の外気温での値", box.x + 4, box.y + box.h - 6, { size: 12, color: COLORS.purple });
       }
       const pts = (f) => Array.from({ length: 211 }, (_, i) => [i * 0.2, f(i * 0.2)]);
       plotLine(ctx, pts(production), px, py, { color: COLORS.red, width: 3 });
@@ -101,20 +132,29 @@ export default {
       const P = production(T);
       const L = totalLoss(T);
       const bt = bodyTemp(T);
-      text(ctx, `外気温 ${T} ℃`, 470, 150, { size: 14, bold: true, color: COLORS.purple });
-      text(ctx, `熱産生量 ${P.toFixed(0)}　熱放散量 ${L.toFixed(0)}`, 470, 174, { size: 13 });
-      text(ctx, `体温 ${bt.toFixed(1)} ℃`, 470, 206, { size: 22, bold: true, color: Math.abs(bt - 37) < 0.05 ? COLORS.green : COLORS.red });
+      const evv = evaporation(T);
+      const nev = nonEvaporation(T);
+      text(ctx, `外気温 ${T} ℃`, 470, 146, { size: 14, bold: true, color: COLORS.purple });
+      text(ctx, `熱産生量 ${P.toFixed(0)}　熱放散量 ${L.toFixed(0)}`, 470, 168, { size: 13 });
+      text(ctx, `（蒸発 ${evv.toFixed(0)} ＋ 放射・伝導など ${nev.toFixed(0)}）`, 470, 186, { size: 12, color: COLORS.muted });
+      text(ctx, nev >= 0 ? `蒸発の割合 ${evv.toFixed(0)} ÷ ${L.toFixed(0)} ＝ ${((evv / L) * 100).toFixed(0)} ％` : "", 470, 204, {
+        size: 13,
+        bold: true,
+        color: COLORS.blue,
+      });
+      text(ctx, `体温 ${bt.toFixed(1)} ℃`, 470, 230, { size: 20, bold: true, color: Math.abs(bt - 37) < 0.05 ? COLORS.green : COLORS.red });
       let msg;
       if (T < B) msg = ["熱産生を増やしきっても", "放散のほうが多く、体温が下がる"];
       else if (T <= C) msg = ["外気温が上がるほど熱産生を減らし", "放散と等しくして体温を保つ"];
       else if (T <= D) msg = ["熱産生は一定。皮膚の血管を広げ", "放射・伝導で熱を逃がす"];
       else if (T <= E) msg = ["発汗が増え、蒸発熱で", "熱を逃がして体温を保つ"];
       else msg = ["外気温が皮膚より高く、蒸発でも", "逃がしきれず体温が上がる"];
-      text(ctx, msg[0], 470, 236, { size: 13 });
-      text(ctx, msg[1], 470, 256, { size: 13 });
+      text(ctx, msg[0], 470, 254, { size: 13 });
+      text(ctx, msg[1], 470, 272, { size: 13 });
+      if (prac) text(ctx, "問題演習の条件：表の外気温に点", 470, 24, { size: 13, bold: true, color: COLORS.purple });
       // 人の模式図と熱の出入り
       const cx = 600,
-        cy = 320;
+        cy = 340;
       ctx.fillStyle = "#f3d9c4";
       ctx.beginPath();
       ctx.arc(cx, cy - 40, 12, 0, Math.PI * 2);

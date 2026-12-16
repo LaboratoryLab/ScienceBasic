@@ -23,11 +23,28 @@ export function amounts(pair, v) {
   ];
 }
 
+// 問題の条件（組合せと加えた体積）
+const PRESET_DATA = {
+  "ion-amount-01": { pair: "hcl", v: 5, tag: "授業用の問題の条件（NaOH 水溶液を 5.0 mL 加えたところ）" },
+  "ion-amount-01-p": { pair: "h2so4", v: 15, tag: "問題演習の条件（Ba(OH)₂ 水溶液を 15.0 mL 加えたところ）" },
+};
+export const PRESETS = Object.keys(PRESET_DATA);
+
+// ×10⁻⁴ mol の値を「a.b×10⁻ⁿ mol」の形にする
+const SUP = { "-": "⁻", 0: "⁰", 1: "¹", 2: "²", 3: "³", 4: "⁴", 5: "⁵", 6: "⁶", 7: "⁷", 8: "⁸", 9: "⁹" };
+export function sci(n4) {
+  if (n4 <= 0) return "0 mol";
+  const x = n4 * 1e-4;
+  const e = Math.floor(Math.log10(x) + 1e-9);
+  return `${(x / 10 ** e).toFixed(1)}×10${String(e).replace(/./g, (c) => SUP[c])} mol`;
+}
+
 export default {
-  mount(root) {
-    const { ctx, W, H } = createCanvas(root, 720, 400, "中和の途中のイオンの物質量のグラフ");
+  mount(root, { preset } = {}) {
+    const pd = PRESET_DATA[preset] || {};
+    const { ctx, W, H } = createCanvas(root, 720, 430, "中和の途中のイオンの物質量のグラフ");
     const ui = controls(root);
-    const st = { pair: "hcl", v: 0 };
+    const st = { pair: pd.pair || "hcl", v: pd.v || 0 };
     select(ui, {
       label: "組合せ",
       value: st.pair,
@@ -40,14 +57,24 @@ export default {
     slider(ui, { label: "加えた塩基の体積", min: 0, max: 40, value: st.v, format: (v) => `${v} mL`, onInput: (v) => (st.v = v) });
     note(
       root,
-      "中和点（20 mL）までは、加えた OH⁻ と同じ量の H⁺ が水になって減る。反応に加わらないイオン（Cl⁻、Na⁺）は、はじめの量・加えた量のまま残る。硫酸と水酸化バリウムでは Ba²⁺ と SO₄²⁻ が BaSO₄ の沈殿になるので、中和点で水溶液中のイオンがほとんどなくなり、電流が流れにくくなる。",
+      "はじめの酸に含まれる H⁺ は 20×10⁻⁴ mol（0.10 mol/L 塩酸 20.0 mL、または 2 × 0.050 mol/L 硫酸 20.0 mL）。中和点（20 mL）までは、加えた OH⁻ と同じ量の H⁺ が水になって減る。反応に加わらないイオン（Cl⁻、Na⁺）は、はじめの量・加えた量のまま残る。硫酸と水酸化バリウムでは Ba²⁺ と SO₄²⁻ が BaSO₄ の沈殿になるので、中和点で水溶液中のイオンがほとんどなくなり、電流が流れにくくなる。BaSO₄ の式量は 233（Ba 137、S 32、O 16）。",
     );
     const anim = loop(root, () => draw());
 
     function draw() {
       ctx.clearRect(0, 0, W, H);
-      const box = { x: 60, y: 40, w: 360, h: 280 };
-      const { px, py } = axes(ctx, box, { xMin: 0, xMax: 40, yMin: 0, yMax: 40, xLabel: "加えた体積（mL）", yLabel: "物質量（×10⁻⁴ mol）", xTicks: [0, 10, 20, 30, 40], yTicks: [0, 10, 20, 30, 40] });
+      if (pd.tag) text(ctx, pd.tag, 14, 20, { size: 13, bold: true, color: COLORS.purple });
+      const box = { x: 60, y: 56, w: 360, h: 270 };
+      const { px, py } = axes(ctx, box, {
+        xMin: 0,
+        xMax: 40,
+        yMin: 0,
+        yMax: 40,
+        xLabel: "加えた体積（mL）",
+        yLabel: "物質量（×10⁻⁴ mol）",
+        xTicks: [0, 10, 20, 30, 40],
+        yTicks: [0, 10, 20, 30, 40],
+      });
       const base = amounts(st.pair, 0);
       base.forEach((ion, i) => {
         if (ion.solid) return;
@@ -57,11 +84,18 @@ export default {
       ctx.strokeStyle = COLORS.ink;
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
-      ctx.moveTo(px(st.v), box.y);
+      ctx.moveTo(px(st.v), box.y + 20);
       ctx.lineTo(px(st.v), box.y + box.h);
       ctx.stroke();
       ctx.setLineDash([]);
-      text(ctx, "中和点", px(20), box.y + 12, { size: 11, align: "center", color: COLORS.muted });
+      text(ctx, "中和点", px(20), box.y + 14, { size: 12, align: "center", color: COLORS.muted });
+      ctx.strokeStyle = COLORS.line;
+      ctx.setLineDash([2, 4]);
+      ctx.beginPath();
+      ctx.moveTo(px(20), box.y + 20);
+      ctx.lineTo(px(20), box.y + box.h);
+      ctx.stroke();
+      ctx.setLineDash([]);
       // 右：棒グラフ
       const now = amounts(st.pair, st.v);
       const x0 = 460,
@@ -69,7 +103,7 @@ export default {
         gap = 8,
         by = 300,
         sc = 5.5;
-      text(ctx, `${st.v} mL 加えたとき`, x0, 50, { size: 14, bold: true });
+      text(ctx, `${st.v} mL 加えたとき`, x0, 56, { size: 14, bold: true });
       now.forEach((ion, i) => {
         const x = x0 + i * (bw + gap);
         ctx.fillStyle = ion.color;
@@ -80,9 +114,18 @@ export default {
         text(ctx, ion.solid ? "BaSO₄" : ion.name, x + bw / 2, by + 16, { size: 12, align: "center", color: ion.color, bold: true });
       });
       const total = now.filter((x) => !x.solid).reduce((s, x) => s + x.n, 0);
-      text(ctx, "水溶液中のイオンの合計", x0, 345, { size: 13, color: COLORS.purple });
-      text(ctx, `${total.toFixed(0)}×10⁻⁴ mol`, x0, 368, { size: 16, bold: true, color: COLORS.purple });
-      if (st.pair === "h2so4") text(ctx, "BaSO₄ は沈殿（イオンではない）", x0, 390, { size: 12, color: COLORS.muted });
+      const h = now[0].n;
+      text(ctx, `残っている H⁺：${h.toFixed(0)}×10⁻⁴ ＝ ${sci(h)}`, 60, 372, { size: 14, bold: true, color: COLORS.red });
+      text(ctx, `水溶液中のイオンの合計：${total.toFixed(0)}×10⁻⁴ mol`, 60, 396, { size: 14, bold: true, color: COLORS.purple });
+      if (st.pair === "h2so4") {
+        const ppt = now[4].n;
+        text(ctx, "BaSO₄ は沈殿（イオンではない）", x0, 345, { size: 12, color: COLORS.muted });
+        text(ctx, `沈殿 BaSO₄：${sci(ppt)} × 233 g/mol ＝ ${(ppt * 1e-4 * 233).toFixed(3)} g`, 60, 420, {
+          size: 14,
+          bold: true,
+          color: COLORS.ink,
+        });
+      }
     }
     return { destroy: () => anim.stop() };
   },

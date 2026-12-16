@@ -5,7 +5,8 @@ paths:
 
 # シミュレーション（js/sims/）のルール
 
-- 1つのシミュレーションは `js/sims/<id>.js` に置き、`export default { mount(el) { ...; return { destroy() {} } } }` の形にする。`destroy` でアニメーションとイベントを必ず止める。
+- 1つのシミュレーションは `js/sims/<id>.js` に置き、`export default { mount(el, { preset } = {}) { ...; return { destroy() {} } } }` の形にする。`destroy` でアニメーションとイベントを必ず止める。
+- 問題の数値・条件で開くためのプリセットを `export const PRESETS = [...]` に並べ、`mount` は `preset` を受け取ってその条件で開く（名前は授業用 `<問題id>`、問題演習 `<問題id>-p`）。プリセットなし（`#sim-<id>`）でも開ける。問題で与えられた値・選んだ条件は画面上部に「問題演習の条件：…」のように示し、各小問の答えにいたる途中の量（比・濃度・物質量など）も図か表に出す。
 - `js/sims/registry.js` の `SIMS` に `{ id, title, subject, unit, summary }` を登録する。id はファイル名と同じ。`subject` は `js/subjects.js` の科目（`bio` / `chem`）、`unit` はその科目の単元名。
 - Canvas・操作部品・ループ・グラフ軸は `lib.js` の `createCanvas` `controls` `slider` `select` `button` `note` `loop` `axes` `plotLine` を使う。同じ処理を各ファイルに書かない。
 - Canvas は論理サイズ（幅720前後）で描き、画面幅に合わせて縮む前提にする。文字は12px以上（`text()` が12px未満を12pxに引き上げる）。ラベルどうしが重ならないよう、近い位置に並ぶラベルは高さをずらす。どのシミュレーションにも「⤢ 大きく表示」が付き、画面いっぱいに出せる。

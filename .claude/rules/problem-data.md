@@ -9,19 +9,21 @@ paths:
 
 - 1問1ファイル。生物基礎は `data/bio/`、化学基礎は `data/chem/` に置く（科目とフォルダの対応は `js/subjects.js`）。ファイル名は `<id>.json`、id は半角英小文字・数字・ハイフン（例 `catalase-03`）。学習記録が混ざらないよう、科目をまたいでも id を重複させない。
 - 追加したファイルは同じフォルダの `index.json` の `files` に書く。一覧は共通テストの大問 → 単元 → `files` の順に並ぶ。
-- 必須：`id` `title` `unit` `experiment` `source` `difficulty`(1〜3) `simulations`(配列、なければ `[]`) `lead` `questions` `commentary` `practice`。化学基礎は `daimon` も必須。任意：`media` `points` `questionSimulations`。
+- 必須：`id` `title` `unit` `experiment` `source` `difficulty`(1〜3) `simulations`(配列、なければ `[]`) `lead` `questions` `commentary` `practice`。化学基礎は `daimon` も必須。任意：`media` `points` `questionSimulations` `simPresets`。
 - 大問（`js/subjects.js` の `sections`）：生物基礎は `unit` で決まるので `daimon` は書かない。化学基礎は `daimon` に 1（小問集合：知識・小計算）か 2（実験・探究の総合問題：会話やレポートの場面設定、複数の操作をつなぐ問題）を書く。
 - `unit` は `js/subjects.js` のその科目の `units` のどれか。
 - `questions[].type` は `choice`（一つ選ぶ）・`multi`（複数選ぶ）・`number`（数値を入れる）。`choice`・`multi` の `answer` は ① を 1 とする番号の配列。`multi` の「〜つ選べ」の表示は answer の個数から自動で付く。
 - `number` の問題：`answer` は数値、`display` は画面に出す答え（例 `"2.5×10^{-2}"`、answer と一致するか検証される）、`unit` は単位、`steps` は途中式を1行ずつ書いた配列（ヒントで1行ずつ、解答後に全部表示）。任意で `sci: true`（「□×10^□」の2つの欄で答える）、`format`（「有効数字2桁で」などの指示）、`tolerance`（許すずれの割合、既定 0.02）。`choices` は書かない。
 - `number` の `answer` は 0 以上の値にする（入力欄は数字キーボードで、iPhone では − を入力できない）。負の値を答えさせるときは `choice` にする。
 - 選択肢の ①② は画面が付けるので、`choices` には書かない。正解の選択肢にだけ、答えを言い当てる用語のかっこ書き（例「（根端分裂組織）」）を付けない。
-- 2つ以上の項目の組合せを選ぶ選択肢は `columns` に項目名の配列（例 `["TRH", "TSH"]`）を書き、各選択肢を `"増加 | 減少"` のように ` | ` で区切る。画面では列のそろった表の形になる（区切りの数は `columns` と同じにする）。
+- 2つ以上の項目の組合せを選ぶ選択肢は `columns` に項目名の配列（例 `["TRH", "TSH"]`）を書き、各選択肢を `"増加 | 減少"` のように `|` で区切る。画面では列のそろった表の形になる（区切りの数は `columns` と同じにする）。
 - 正解の番号は ①〜④（⑤⑥）に偏らないようにする。数値の選択肢は小さい順、2項目×2通りの組合せは決まった順（ア・イの値の組を順に）に並べ、それ以外は正解の位置をほかの問と散らす。解説の「（③は誤り）」などの番号は、並べ替えたら合わせて直す。
 - 類似問題（次のステップ）は `"parent": "<元の問題のid>"` を書く。一覧（問題演習・授業用）には出さず、元の問題を解いたあとに、元のカードに少しずれて重なるカードと、問題ページの解説の下に出る。`index.json` の `files` には書く。元の問題と同じ科目（化学基礎は同じ `daimon`）にし、類似問題を親にはしない。
-- 問題演習用の版 `practice`：授業用ページ（`#lesson-<id>`）は元の問題（ファイル直下の `lead` `questions` など）を出し、問題演習（`#p-<id>`）は `practice` の中身を出す。`practice` は元の問題と同じ考え方・同じ知識で解けるが、数値や題材（別の酵素・別の物質・別の生物など）を変えた問題にする。必須は `lead` `questions` `commentary`、任意で `title` `experiment` `points` `questionSimulations`（書かなければ元の問題のものを使う）。`simulations` は共通で、`practice` には書かない。リード文は元の問題と同じにしない。正解の位置は元の問題とずらす。数値はシミュレーションで再現できる範囲にする。小問の id（q1…）は元の問題と同じでなくてよい。記録は問題演習が `<id>`、授業用が `lesson:<id>` で別に残る。
+- 問題演習用の版 `practice`：授業用ページ（`#lesson-<id>`）は元の問題（ファイル直下の `lead` `questions` など）を出し、問題演習（`#p-<id>`）は `practice` の中身を出す。`practice` は元の問題と同じ考え方・同じ知識で解けるが、数値や題材（別の酵素・別の物質・別の生物など）を変えた問題にする。必須は `lead` `questions` `commentary`、任意で `title` `experiment` `points` `questionSimulations` `simPresets`（書かなければ元の問題のものを使う）。`simulations` は共通で、`practice` には書かない。リード文は元の問題と同じにしない。正解の位置は元の問題とずらす。数値はシミュレーションで再現できる範囲にする。小問の id（q1…）は元の問題と同じでなくてよい。記録は問題演習が `<id>`、授業用が `lesson:<id>` で別に残る。
 - `simulations` には `js/sims/registry.js` に登録済みで、同じ科目（`subject`）の id だけを書く。問題ページでは解答後に解説のあとへ出し、授業用ページ（`#lesson-<問題id>`）では問題の上にまとめて出す。授業用は問題演習と1対1で、同じ問題が同じ順に並ぶ。
 - 問題文を読むのにシミュレーションや図の操作が要るときだけ、その id を `questionSimulations` にも書く（解答前から問題文のそばに出る）。解説で確かめるだけなら書かない。
+- シミュレーションは**各小問の解説に使えるもの**にする。問題の数値・条件で開き、各小問の答えにいたる道すじ（与えられた値 → 途中の量 → 答え）が画面で追えるようにする（例：転写と翻訳で、非鋳型鎖が与えられたら 非鋳型鎖 → 鋳型鎖 → mRNA → コドン → アミノ酸 の順に見られる）。知識だけで答える小問は対象外。
+- 問題の数値で開くには `simPresets` に `{ "<シミュレーションid>": "<プリセット名>" }` を書く。授業用はファイル直下、問題演習は `practice.simPresets`。プリセット名は授業用が `<問題id>`、問題演習が `<問題id>-p` で、そのシミュレーションの `PRESETS` にあるもの（検証される）。ファイル直下に書いたら `practice` にも書く。
 - `media` は `{ "type": "image" | "video", "src": "assets/...", "caption": "..." }`。src のファイルを assets/ に置く。
 
 ## 本文の記法（js/text.js）

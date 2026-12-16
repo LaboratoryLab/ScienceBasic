@@ -19,7 +19,36 @@ const SUBSTANCES = {
   urea: { label: "尿素", color: "#2f7d5b", r: 3.5, filtered: true, reabsorb: 0.44, zone: [0.1, 0.9], plasma: 0.3, primary: 0.3, urine: 20 },
   inulin: { label: "イヌリン", color: "#d0473a", r: 4, filtered: true, reabsorb: 0, plasma: 0.1, primary: 0.1, urine: 12 },
 };
-const INULIN_RATIO = SUBSTANCES.inulin.urine / SUBSTANCES.inulin.plasma; // 120
+// 問題の表の値（血しょう・原尿・尿、mg/mL）と1日の尿量（L）
+const TABLES = {
+  "kidney-01": {
+    label: "授業用の問題の表（尿量 1.5 L）",
+    urine: 1.5,
+    values: {
+      protein: [72, 0, 0],
+      glucose: [1, 1, 0],
+      na: [3.2, 3.2, 3.5],
+      urea: [0.3, 0.3, 20],
+      inulin: [0.1, 0.1, 12],
+    },
+  },
+  "kidney-01-p": {
+    label: "問題演習の表（尿量 1.2 L）",
+    urine: 1.2,
+    values: {
+      protein: [70, 0, 0],
+      glucose: [1, 1, 0],
+      na: [3.2, 3.2, 3.5],
+      urea: [0.3, 0.3, 18],
+      inulin: [0.2, 0.2, 25],
+    },
+  },
+};
+export const PRESETS = ["kidney-01-p"];
+function applyTable(key) {
+  for (const [k, [p, q, u]] of Object.entries(TABLES[key].values)) Object.assign(SUBSTANCES[k], { plasma: p, primary: q, urine: u });
+}
+const fmt = (v) => String(Math.round(v * 10) / 10);
 
 // 細尿管（腎細管）〜集合管の道すじ
 const TUBULE = [
@@ -55,10 +84,24 @@ function makePath(pts) {
 }
 
 export default {
-  mount(root) {
-    const { ctx, W, H } = createCanvas(root, 720, 380, "ネフロンでのろ過と再吸収の様子と、物質の濃度の表");
+  mount(root, { preset } = {}) {
+    const { ctx, W, H } = createCanvas(root, 720, 400, "ネフロンでのろ過と再吸収の様子と、物質の濃度の表");
     const ui = controls(root);
-    const st = { show: "all", urine: 1.5, parts: [], spawn: 0 };
+    const tkey = TABLES[preset] ? preset : "kidney-01";
+    applyTable(tkey);
+    const st = { show: "all", urine: TABLES[tkey].urine, parts: [], spawn: 0, table: tkey };
+    const ratio = () => SUBSTANCES.inulin.urine / SUBSTANCES.inulin.plasma;
+    select(ui, {
+      label: "濃度の表",
+      value: tkey,
+      options: Object.entries(TABLES).map(([value, t]) => ({ value, label: t.label })),
+      onChange: (v) => {
+        st.table = v;
+        applyTable(v);
+        st.urine = TABLES[v].urine;
+        urineSl.value = st.urine;
+      },
+    });
     const path = makePath(TUBULE);
 
     select(ui, {
@@ -66,7 +109,7 @@ export default {
       options: [{ value: "all", label: "すべて" }, ...Object.entries(SUBSTANCES).map(([value, s]) => ({ value, label: s.label }))],
       onChange: (v) => (st.show = v),
     });
-    slider(ui, {
+    const urineSl = slider(ui, {
       label: "1日の尿量",
       min: 0.5,
       max: 3,
@@ -202,6 +245,11 @@ export default {
       }
       ctx.globalAlpha = 1;
 
+      text(ctx, st.table === "kidney-01-p" ? "問題演習の条件の表" : "授業用の問題の表", 10, 22, {
+        size: 13,
+        bold: true,
+        color: COLORS.purple,
+      });
       // 凡例と表
       const x0 = 460;
       text(ctx, "濃度（mg/mL）", x0, 30, { size: 13, bold: true });
@@ -228,8 +276,11 @@ export default {
 
       // 計算
       const y0 = 210;
-      const primaryL = st.urine * INULIN_RATIO;
-      text(ctx, `原尿量 ＝ ${st.urine.toFixed(1)} L × ${INULIN_RATIO} ＝ ${primaryL.toFixed(0)} L（1日）`, x0, y0, {
+      const R = ratio();
+      const primaryL = st.urine * R;
+      const ins = SUBSTANCES.inulin;
+      text(ctx, `イヌリンの濃縮率 ＝ ${ins.urine} ÷ ${ins.plasma} ＝ ${fmt(R)}`, x0, y0 - 22, { size: 12, color: COLORS.red });
+      text(ctx, `原尿量 ＝ ${st.urine.toFixed(1)} L × ${fmt(R)} ＝ ${fmt(primaryL)} L（1日）`, x0, y0, {
         size: 12,
         bold: true,
         color: COLORS.red,
@@ -243,7 +294,7 @@ export default {
         const inUrine = st.urine * s.urine;
         const re = inPrimary - inUrine;
         text(ctx, `${s.label}（1日あたり）`, x0, y0 + 30, { size: 13, bold: true });
-        text(ctx, `原尿中 ${primaryL.toFixed(0)} L × ${s.primary} ＝ ${inPrimary.toFixed(1)} g`, x0, y0 + 52, { size: 13 });
+        text(ctx, `原尿中 ${fmt(primaryL)} L × ${s.primary} ＝ ${inPrimary.toFixed(1)} g`, x0, y0 + 52, { size: 13 });
         text(ctx, `尿中　 ${st.urine.toFixed(1)} L × ${s.urine} ＝ ${inUrine.toFixed(1)} g`, x0, y0 + 74, { size: 13 });
         text(ctx, `再吸収量 ${re.toFixed(1)} g（${inPrimary ? ((re / inPrimary) * 100).toFixed(1) : 0} %）`, x0, y0 + 96, {
           size: 13,
