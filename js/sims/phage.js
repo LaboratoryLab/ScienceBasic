@@ -5,6 +5,7 @@ import { createCanvas, controls, select, button, note, loop, text, axes, clamp, 
 export const RESULT = {
   P: { label: "³²P（DNAを標識）", sup: 30, pellet: 70, progeny: true },
   S: { label: "³⁵S（タンパク質を標識）", sup: 80, pellet: 20, progeny: false },
+  N: { label: "標識なし（くらべる用）", sup: 0, pellet: 0, progeny: false },
 };
 
 const STEPS = [
@@ -23,8 +24,32 @@ const STEPS = [
   },
   { title: "② 大腸菌に感染させる", lines: ["標識したファージを大腸菌と", "混ぜる。ファージは尾部で", "大腸菌の表面に付着する。"] },
   { title: "③ 中身を注入する", lines: ["ファージは頭部の中身だけを", "大腸菌の中に入れる。", "殻（タンパク質）は外に残る。"] },
-  { title: "④ ミキサーで撹拌する", lines: ["大腸菌の表面に付いている", "殻を振り落とす。"] },
-  { title: "⑤ 遠心分離する", lines: ["重い大腸菌は沈殿し、", "軽いファージの殻は", "上澄みに残る。"] },
+  {
+    title: "④ ミキサーで撹拌する",
+    dur: 5,
+    lines: [
+      "激しく混ぜて、大腸菌の表面に",
+      "付いている殻を振り落とす。",
+      "DNAはすでに大腸菌の中に",
+      "入っているので、大腸菌と",
+      "いっしょに動く。",
+      "殻（タンパク質）だけが",
+      "液の中に散らばる。",
+    ],
+  },
+  {
+    title: "⑤ 遠心分離する",
+    dur: 6,
+    lines: [
+      "遠心分離機で高速で回すと、",
+      "重い大腸菌（中にDNA）は",
+      "管の底に沈む（沈殿）。",
+      "軽いファージの殻（タンパク質）",
+      "は液に残る（上澄み）。",
+      "→ タンパク質とDNAが",
+      "　上下に分かれる。",
+    ],
+  },
   {
     title: "⑥ 放射能を測定する",
     lines: ["³²P は主に沈殿（大腸菌）、", "³⁵S は主に上澄み（殻）から", "検出される。", "→ 大腸菌の中に入ったのは", "　DNA。"],
@@ -49,7 +74,9 @@ export default {
     const ui = controls(root);
     const st = { step: 0, t: 0, label: "P" };
     const r = rng(7);
-    const parts = Array.from({ length: 26 }, () => ({ x: r(), y: r(), k: r() }));
+    // 試験管の中の粒：大腸菌（中にファージのDNA）と、ファージの殻
+    const cells = Array.from({ length: 11 }, () => ({ x: r(), y: r(), a: r() * 6.28, d: r() }));
+    const shells = Array.from({ length: 22 }, (_, k) => ({ host: k % 11, side: k < 11 ? -1 : 1, x: r(), y: r(), d: r() }));
 
     select(ui, {
       label: "標識",
@@ -64,7 +91,7 @@ export default {
     const next = button(ui, "次へ →", () => go(st.step + 1), false);
     note(
       root,
-      "<strong>赤</strong>が放射性同位体で標識した部分。DNAとタンパク質を別々に標識できるのは、DNAにはPが、タンパク質にはSが含まれるため。放射能の割合は説明用の目安。",
+      "<strong>赤</strong>が放射性同位体で標識した部分。DNAとタンパク質を別々に標識できるのは、DNAにはPが、タンパク質にはSが含まれるため。放射能の割合は説明用の目安。「標識なし」を選ぶと、目印がないので放射能はどこからも検出されず、DNAとタンパク質の行き先を見分けられないことが確かめられる。",
     );
 
     function go(i) {
@@ -76,7 +103,7 @@ export default {
     go(0);
 
     const anim = loop(root, (dt) => {
-      st.t = Math.min(1, st.t + dt / 3);
+      st.t = Math.min(1, st.t + dt / (STEPS[st.step].dur || 3));
       draw();
     });
 
@@ -155,8 +182,12 @@ export default {
       ctx.stroke();
     }
 
+    const isP = () => st.label === "P";
+    const isS = () => st.label === "S";
+
     function infectionScene(t, phase) {
-      const P = st.label === "P";
+      const P = isP(),
+        S = isS();
       const ex = 210,
         ey = 250;
       ecoli(ex, ey, 300, 110);
@@ -176,77 +207,238 @@ export default {
           x = ex + dx + e * (k - 1.5) * 50;
           angle = e * (k % 2 ? 1 : -1) * 1.2;
         }
-        phage(x, y, 1.3, { empty, shellRed: !P, dnaRed: P, angle });
+        phage(x, y, 1.3, { empty, shellRed: S, dnaRed: P, angle });
         // 注入されたDNA
         if (phase >= 2) {
           const grow = phase === 2 ? ease(t) : 1;
           wavy(ex + dx - 20, ey - 10 + (k % 2) * 22, 40 * grow, P ? RED : DNA, k * 7);
         }
       });
-      if (phase === 3) text(ctx, "殻が外れる", ex, 40, { size: 13, align: "center", bold: true, color: P ? GRAY : RED });
+      if (phase === 3) text(ctx, "殻が外れる", ex, 40, { size: 13, align: "center", bold: true, color: S ? RED : GRAY });
     }
 
-    function tube(t) {
-      const P = st.label === "P";
-      const tx = 150,
-        ty = 40,
-        tw = 120,
-        th = 300;
-      ctx.fillStyle = "rgba(214,236,247,0.6)";
-      ctx.fillRect(tx, ty + 30, tw, th - 50);
+    // 小さな大腸菌（中に入ったファージのDNAを描く）
+    function miniCell(x, y, s = 1, ang = 0) {
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(ang);
+      ctx.scale(s, s);
+      ctx.fillStyle = "#e9f3dc";
+      ctx.strokeStyle = "#6c8f3d";
+      ctx.lineWidth = 1.4 / s;
       ctx.beginPath();
-      ctx.arc(tx + tw / 2, ty + th - 20, tw / 2, 0, Math.PI);
+      ctx.ellipse(0, 0, 13, 6.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = isP() ? RED : DNA;
+      ctx.lineWidth = 1.8 / s;
+      ctx.beginPath();
+      for (let k = 0; k <= 16; k++) {
+        const px = -8 + k,
+          py = Math.sin(k * 0.9) * 2.2;
+        k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+    // 小さな殻（中身が空のファージ）
+    const miniShell = (x, y, ang = 0, s = 0.36) => phage(x, y, s, { empty: true, shellRed: isS(), angle: ang });
+
+    // 試験管（液とその輪郭）
+    function tubeShape(tx, ty, tw, th, sup = null) {
+      ctx.fillStyle = "rgba(214,236,247,0.55)";
+      ctx.fillRect(tx, ty + 24, tw, th - 24 - tw / 2);
+      ctx.beginPath();
+      ctx.arc(tx + tw / 2, ty + th - tw / 2, tw / 2, 0, Math.PI);
       ctx.fill();
       ctx.strokeStyle = COLORS.muted;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.moveTo(tx, ty);
-      ctx.lineTo(tx, ty + th - 20);
-      ctx.arc(tx + tw / 2, ty + th - 20, tw / 2, Math.PI, 0, true);
+      ctx.lineTo(tx, ty + th - tw / 2);
+      ctx.arc(tx + tw / 2, ty + th - tw / 2, tw / 2, Math.PI, 0, true);
       ctx.lineTo(tx + tw, ty);
       ctx.stroke();
-      const e = ease(t);
-      for (const p of parts) {
-        const isCell = p.k < 0.5;
-        const x = tx + 14 + p.x * (tw - 28);
-        const y0 = ty + 50 + p.y * (th - 110);
-        if (isCell) {
-          const y = lerp(y0, ty + th - 22 - p.y * 18, e);
-          ctx.fillStyle = P ? "#e9a39a" : "#cfe3b4";
-          ctx.strokeStyle = P ? RED : "#6c8f3d";
-          ctx.lineWidth = 1.2;
-          ctx.beginPath();
-          ctx.ellipse(lerp(x, tx + tw / 2 + (p.x - 0.5) * 70, e), y, 9, 4.5, 0.3, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-        } else {
-          phage(x, y0 + Math.sin(p.k * 20 + st.t * 6) * 3, 0.45, { empty: true, shellRed: !P });
-        }
+    }
+
+    // ④ 撹拌：試験管の中で、大腸菌に付いていた殻が外れて散らばる。右は1個を拡大した図
+    function stirScene(t) {
+      const tx = 30,
+        ty = 50,
+        tw = 120,
+        th = 280;
+      tubeShape(tx, ty, tw, th);
+      const cx = tx + tw / 2,
+        cy = ty + 150;
+      const spin = t * 9; // 渦の回転
+      const pos = (p, extra = 0) => {
+        const rad = 16 + p.d * 38 + extra;
+        const a = p.a + spin * (1.2 - p.d * 0.5);
+        return [cx + Math.cos(a) * rad * 1.05, cy + Math.sin(a) * rad * 2.1 + (p.y - 0.5) * 30];
+      };
+      // 渦の矢印
+      ctx.strokeStyle = "rgba(80,110,130,0.35)";
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 3; k++) {
+        ctx.beginPath();
+        ctx.ellipse(cx, cy - 70 + k * 70, 44, 9, 0, spin + k, spin + k + 4);
+        ctx.stroke();
       }
-      if (t > 0.8) {
-        text(ctx, "上澄み：ファージの殻", tx + tw + 14, ty + 110, { size: 13, bold: true, color: P ? GRAY : RED });
-        text(ctx, "沈殿：大腸菌", tx + tw + 14, ty + th - 26, { size: 13, bold: true, color: P ? RED : "#4d6b28" });
-        text(ctx, "（中に入ったDNAを含む）", tx + tw + 14, ty + th - 8, { size: 12, color: COLORS.muted });
+      cells.forEach((p) => {
+        const [x, y] = pos(p);
+        miniCell(x, y, 0.9, p.a + spin);
+      });
+      shells.forEach((q) => {
+        const host = cells[q.host];
+        const [hx, hy] = pos(host);
+        const off = clamp((t - 0.15 - q.d * 0.35) / 0.35, 0, 1); // 外れる割合
+        const ang = host.a + spin;
+        // 付いている位置：菌の表面
+        const ax = hx + Math.cos(ang) * 7 * q.side,
+          ay = hy + Math.sin(ang) * 3 * q.side - 2;
+        // 外れたあとに漂う位置
+        const fx = tx + 14 + q.x * (tw - 28) + Math.sin(spin * 0.7 + q.d * 9) * 10,
+          fy = ty + 50 + q.y * (th - 120);
+        const e = ease(off);
+        miniShell(lerp(ax, fx, e), lerp(ay, fy, e), (q.side < 0 ? Math.PI : 0) * (1 - e) + ang * (1 - e) + e * q.d * 6);
+      });
+      text(ctx, "ミキサーで撹拌", cx, ty - 12, { size: 13, align: "center", bold: true });
+
+      // 拡大図
+      const bx = 182,
+        by = 50,
+        bw = 250,
+        bh = 280;
+      ctx.save();
+      ctx.strokeStyle = COLORS.line;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(bx, by, bw, bh);
+      ctx.beginPath();
+      ctx.rect(bx, by, bw, bh);
+      ctx.clip();
+      ctx.translate(bx + bw / 2 - 210 * 0.72, by + 205 - 250 * 0.72);
+      ctx.scale(0.72, 0.72);
+      infectionScene(t, 3);
+      ctx.restore();
+      text(ctx, "大腸菌1個を拡大", bx + bw / 2, by - 12, { size: 13, align: "center", bold: true });
+      // 拡大のしるし
+      ctx.strokeStyle = "rgba(120,130,125,0.5)";
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath();
+      ctx.moveTo(tx + tw, ty + 40);
+      ctx.lineTo(bx, by);
+      ctx.moveTo(tx + tw, ty + th - 60);
+      ctx.lineTo(bx, by + bh);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // ⑤ 遠心分離：回してから、試験管の中で大腸菌が沈み、殻が上澄みに残る
+    function centrifugeScene(t) {
+      const SPIN = 0.3;
+      if (t < SPIN) {
+        const u = t / SPIN;
+        const cx = 200,
+          cy = 200,
+          R = 120;
+        ctx.fillStyle = "#eef2f0";
+        ctx.strokeStyle = COLORS.muted;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, cy, R, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        const ang = u * u * 30;
+        for (let k = 0; k < 4; k++) {
+          const a = ang + (k * Math.PI) / 2;
+          ctx.save();
+          ctx.translate(cx + Math.cos(a) * 70, cy + Math.sin(a) * 70);
+          ctx.rotate(a + Math.PI / 2);
+          ctx.fillStyle = k === 0 ? "rgba(214,236,247,0.95)" : "#ffffff";
+          ctx.strokeStyle = COLORS.muted;
+          ctx.fillRect(-11, -34, 22, 68);
+          ctx.strokeRect(-11, -34, 22, 68);
+          ctx.restore();
+        }
+        ctx.fillStyle = COLORS.muted;
+        ctx.beginPath();
+        ctx.arc(cx, cy, 8, 0, Math.PI * 2);
+        ctx.fill();
+        text(ctx, "遠心分離機で高速回転", cx, 50, { size: 14, align: "center", bold: true });
+        text(ctx, "（重いものほど底へ押しやられる）", cx, 352, { size: 12, align: "center", color: COLORS.muted });
+        return;
+      }
+      const u = (t - SPIN) / (1 - SPIN);
+      const e = ease(clamp(u / 0.75, 0, 1));
+      const tx = 40,
+        ty = 40,
+        tw = 120,
+        th = 300;
+      tubeShape(tx, ty, tw, th);
+      const bottom = ty + th - 14;
+      // 大腸菌は底へ沈む
+      cells.forEach((p, k) => {
+        const x0 = tx + 18 + p.x * (tw - 36),
+          y0 = ty + 50 + p.y * (th - 120);
+        const row = Math.floor(k / 4),
+          col = k % 4;
+        const x1 = tx + tw / 2 + (col - 1.5) * 22 + (row % 2) * 8,
+          y1 = bottom - 12 - row * 11;
+        miniCell(lerp(x0, x1, e), lerp(y0, y1, e), 0.85, lerp(p.a, 0, e));
+      });
+      // 殻は上澄みに残る
+      shells.forEach((q) => {
+        const x = tx + 14 + q.x * (tw - 28) + Math.sin(st.t * 12 + q.d * 9) * 2,
+          y = ty + 40 + q.y * (th - 150);
+        miniShell(x, y, q.d * 6);
+      });
+      if (u > 0.6) {
+        // 境目
+        ctx.strokeStyle = "rgba(90,110,100,0.5)";
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(tx - 6, bottom - 52);
+        ctx.lineTo(tx + tw + 6, bottom - 52);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        const S = isS(),
+          P = isP();
+        const lx = tx + tw + 18;
+        text(ctx, "上澄み", lx, ty + 70, { size: 14, bold: true });
+        miniShell(lx + 14, ty + 118, 0, 0.6);
+        text(ctx, "ファージの殻（タンパク質）", lx + 36, ty + 100, { size: 13, bold: true, color: S ? RED : COLORS.ink });
+        text(ctx, S ? "³⁵S の放射能はここ" : "軽いので沈まない", lx + 36, ty + 120, { size: 12, color: S ? RED : COLORS.muted });
+        text(ctx, "沈殿", lx, bottom - 66, { size: 14, bold: true });
+        miniCell(lx + 14, bottom - 30, 1.2);
+        text(ctx, "大腸菌（中にファージのDNA）", lx + 36, bottom - 36, { size: 13, bold: true, color: P ? RED : COLORS.ink });
+        text(ctx, P ? "³²P の放射能はここ" : "重いので底に沈む", lx + 36, bottom - 16, { size: 12, color: P ? RED : COLORS.muted });
+        if (!P && !S) text(ctx, "目印がないので、測定ではどちらにDNAがあるか分からない", 20, 372, { size: 12, color: COLORS.muted });
       }
     }
 
     function chart(t) {
+      const bars =
+        st.label === "N"
+          ? [
+              ["N", "sup", "上澄み"],
+              ["N", "pellet", "沈殿"],
+            ]
+          : [
+              ["P", "sup", "³²P 上澄み"],
+              ["P", "pellet", "³²P 沈殿"],
+              ["S", "sup", "³⁵S 上澄み"],
+              ["S", "pellet", "³⁵S 沈殿"],
+            ];
       const box = { x: 70, y: 60, w: 300, h: 240 };
       const { px, py } = axes(ctx, box, {
         xMin: 0,
-        xMax: 4,
+        xMax: bars.length,
         yMin: 0,
         yMax: 100,
         yLabel: "放射能の割合（%）",
         yTicks: [0, 25, 50, 75, 100],
       });
       const e = ease(t);
-      const bars = [
-        ["P", "sup", "³²P 上澄み"],
-        ["P", "pellet", "³²P 沈殿"],
-        ["S", "sup", "³⁵S 上澄み"],
-        ["S", "pellet", "³⁵S 沈殿"],
-      ];
       bars.forEach(([lab, key, name], k) => {
         const v = RESULT[lab][key] * e;
         const on = lab === st.label;
@@ -257,10 +449,12 @@ export default {
         text(ctx, name, x + w / 2, box.y + box.h + 16, { size: 12, align: "center", bold: on });
         if (t > 0.9) text(ctx, `${RESULT[lab][key]}%`, x + w / 2, py(v) - 6, { size: 12, align: "center" });
       });
+      if (st.label === "N" && t > 0.5)
+        text(ctx, "標識なし：上澄みからも沈殿からも放射能は検出されない（0%）", 20, 360, { size: 13, bold: true, color: COLORS.muted });
     }
 
     function progeny(t) {
-      const P = st.label === "P";
+      const P = isP();
       const ex = 210,
         ey = 220;
       const burst = t > 0.55;
@@ -277,7 +471,7 @@ export default {
         phage(x, y, 0.9, { dnaRed: P && k % 3 === 0 });
       }
       if (t > 0.9) {
-        text(ctx, P ? "一部の子ファージのDNAに ³²P" : "子ファージに ³⁵S は入らない", ex, 360, {
+        text(ctx, P ? "一部の子ファージのDNAに ³²P" : isS() ? "子ファージに ³⁵S は入らない" : "標識なし：子ファージにも放射能はない", ex, 360, {
           size: 13,
           align: "center",
           bold: true,
@@ -291,13 +485,15 @@ export default {
       const t = st.t;
       const s = st.step;
       if (s === 0) {
-        phage(140, 290, 4, { shellRed: st.label === "S", dnaRed: st.label === "P" });
-        text(ctx, "頭部（タンパク質の殻）", 230, 110, { size: 13 });
-        text(ctx, "中身：DNA", 230, 140, { size: 13, color: st.label === "P" ? RED : DNA, bold: true });
-        text(ctx, "尾部（タンパク質）", 230, 230, { size: 13 });
-        text(ctx, `標識：${RESULT[st.label].label}`, 230, 300, { size: 14, bold: true, color: RED });
-      } else if (s <= 3) infectionScene(t, s);
-      else if (s === 4) tube(t);
+        phage(140, 290, 4, { shellRed: isS(), dnaRed: isP() });
+        text(ctx, "頭部（タンパク質の殻）", 230, 110, { size: 13, color: isS() ? RED : COLORS.ink });
+        text(ctx, "中身：DNA", 230, 140, { size: 13, color: isP() ? RED : DNA, bold: true });
+        text(ctx, "尾部（タンパク質）", 230, 230, { size: 13, color: isS() ? RED : COLORS.ink });
+        if (st.label === "N") text(ctx, "標識なし：どこにも目印をつけない", 230, 300, { size: 14, bold: true, color: COLORS.muted });
+        else text(ctx, `標識：${RESULT[st.label].label}`, 230, 300, { size: 14, bold: true, color: RED });
+      } else if (s <= 2) infectionScene(t, s);
+      else if (s === 3) stirScene(t);
+      else if (s === 4) centrifugeScene(t);
       else if (s === 5) chart(t);
       else progeny(t);
 
