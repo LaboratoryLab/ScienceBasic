@@ -12,11 +12,12 @@ const { SUBJECTS, sectionOf } = await import(pathToFileURL(join(ROOT, "js/subjec
 const { SIMS } = await import(pathToFileURL(join(ROOT, "js/sims/registry.js")));
 const { isClose } = await import(pathToFileURL(join(ROOT, "js/answer.js")));
 const errors = [];
-const PRACTICE_KEYS = ["title", "experiment", "lead", "questions", "commentary", "points", "questionSimulations"];
+const PRACTICE_KEYS = ["title", "experiment", "lead", "questions", "commentary", "points", "questionSimulations", "simPresets"];
 const err = (file, msg) => errors.push(`${file}: ${msg}`);
 
 // シミュレーション一覧（registry.js）
 const sims = new Map();
+const simPresetNames = new Map();
 for (const s of SIMS) {
   const w = "js/sims/registry.js";
   if (sims.has(s.id)) err(w, `シミュレーション "${s.id}" が2回登録されている`);
@@ -26,6 +27,13 @@ for (const s of SIMS) {
   if (!subj) err(w, `"${s.id}" の subject "${s.subject}" は js/subjects.js にない（${SUBJECTS.map((x) => x.key).join(" / ")}）`);
   else if (!subj.units.includes(s.unit)) err(w, `"${s.id}" の unit "${s.unit}" は${subj.name}の単元にない（${subj.units.join(" / ")}）`);
   for (const k of ["title", "summary"]) if (typeof s[k] !== "string" || !s[k].trim()) err(w, `"${s.id}" の ${k} が空`);
+  // 問題の数値で開くための preset の名前（シミュレーションのファイルが export const PRESETS で書く）
+  if (existsSync(join(ROOT, "js/sims", `${s.id}.js`))) {
+    const mod = await import(pathToFileURL(join(ROOT, "js/sims", `${s.id}.js`)));
+    if (mod.PRESETS !== undefined && (!Array.isArray(mod.PRESETS) || mod.PRESETS.some((x) => typeof x !== "string")))
+      err(`js/sims/${s.id}.js`, "PRESETS は文字列の配列にする");
+    simPresetNames.set(s.id, Array.isArray(mod.PRESETS) ? mod.PRESETS : []);
+  }
 }
 
 function readJson(path, label) {
@@ -44,7 +52,8 @@ function checkMarkup(file, where, s) {
   const closes = (s.match(/\}/g) || []).length;
   if (opens !== closes) err(file, `${where}: _{ } や ^{ } の括弧が閉じていない`);
   // 問の番号は「問1」と書く（q1 などのデータ上の id は画面に出さない）
-  if (where !== "id" && !/\.id$/.test(where) && /(?<![A-Za-z_])q\d+(?![A-Za-z0-9])/.test(s)) err(file, `${where}: 内部の id（q1 など）が書かれている。「問1」のように書く`);
+  if (where !== "id" && !/\.id$/.test(where) && /(?<![A-Za-z_])q\d+(?![A-Za-z0-9])/.test(s))
+    err(file, `${where}: 内部の id（q1 など）が書かれている。「問1」のように書く`);
   // 表（| で始まり | で終わる行が続くところ）は、どの行も列の数がそろっているか
   let cols = null;
   for (const line of s.split("\n")) {
@@ -147,6 +156,7 @@ for (const subj of SUBJECTS) {
         if (!PRACTICE_KEYS.includes(k)) err(file, `practice.${k} は書けない（${PRACTICE_KEYS.join(" / ")}）`);
       for (const k of ["title", "experiment"]) if (p.practice[k] !== undefined) str(file, p.practice, k, `practice.${k}`);
       checkBody(file, { simulations: p.simulations, ...p.practice }, "practice.");
+      if (p.simPresets && !p.practice.simPresets) err(file, "simPresets があるので practice.simPresets も書く（問題演習の数値で開く）");
       if (p.practice.lead === p.lead) err(file, "practice.lead が授業用（もとの lead）と同じ。数値や題材を変える");
     }
   }
@@ -154,72 +164,85 @@ for (const subj of SUBJECTS) {
 
 // リード文・小問・解説（授業用のもとの問題と、問題演習用の practice の両方に使う）
 function checkBody(file, p, pre) {
-    for (const k of ["lead", "commentary"]) str(file, p, k, pre + k);
-    if (p.questionSimulations !== undefined) {
-      if (!Array.isArray(p.questionSimulations)) err(file, pre + "questionSimulations は配列にする");
-      else
-        for (const s of p.questionSimulations)
-          if (!Array.isArray(p.simulations) || !p.simulations.includes(s))
-            err(file, `${pre}questionSimulations の "${s}" は simulations にも書く`);
-    }
+  for (const k of ["lead", "commentary"]) str(file, p, k, pre + k);
+  if (p.questionSimulations !== undefined) {
+    if (!Array.isArray(p.questionSimulations)) err(file, pre + "questionSimulations は配列にする");
+    else
+      for (const s of p.questionSimulations)
+        if (!Array.isArray(p.simulations) || !p.simulations.includes(s))
+          err(file, `${pre}questionSimulations の "${s}" は simulations にも書く`);
+  }
 
-    if (p.points !== undefined) {
-      if (!Array.isArray(p.points)) err(file, pre + "points は文字列の配列にする");
-      else
-        p.points.forEach((t, i) =>
-          typeof t === "string" ? checkMarkup(file, `${pre}points[${i}]`, t) : err(file, `${pre}points[${i}] が文字列でない`),
-        );
-    }
+  if (p.simPresets !== undefined) {
+    if (!p.simPresets || typeof p.simPresets !== "object" || Array.isArray(p.simPresets))
+      err(file, pre + "simPresets はオブジェクトにする");
+    else
+      for (const [s, name] of Object.entries(p.simPresets)) {
+        if (!Array.isArray(p.simulations) || !p.simulations.includes(s)) err(file, `${pre}simPresets の "${s}" は simulations にも書く`);
+        else if (!(simPresetNames.get(s) || []).includes(name))
+          err(
+            file,
+            `${pre}simPresets の "${s}": "${name}" は js/sims/${s}.js の PRESETS にない（${(simPresetNames.get(s) || []).join(" / ") || "なし"}）`,
+          );
+      }
+  }
 
-    if (!Array.isArray(p.questions) || !p.questions.length) {
-      err(file, pre + "questions が空");
+  if (p.points !== undefined) {
+    if (!Array.isArray(p.points)) err(file, pre + "points は文字列の配列にする");
+    else
+      p.points.forEach((t, i) =>
+        typeof t === "string" ? checkMarkup(file, `${pre}points[${i}]`, t) : err(file, `${pre}points[${i}] が文字列でない`),
+      );
+  }
+
+  if (!Array.isArray(p.questions) || !p.questions.length) {
+    err(file, pre + "questions が空");
+    return;
+  }
+  const qids = new Set();
+  p.questions.forEach((q, i) => {
+    const w = `${pre}questions[${i}]`;
+    if (!str(file, q, "id", `${w}.id`)) return;
+    if (qids.has(q.id)) err(file, `${w}.id "${q.id}" が重複`);
+    qids.add(q.id);
+    if (!["choice", "multi", "number"].includes(q.type))
+      err(file, `${w}.type は "choice"（一つ選ぶ）か "multi"（複数選ぶ）か "number"（数値を入れる）`);
+    str(file, q, "prompt", `${w}.prompt`);
+    str(file, q, "explanation", `${w}.explanation`);
+    if (q.type === "number") {
+      checkNumber(file, w, q);
       return;
     }
-    const qids = new Set();
-    p.questions.forEach((q, i) => {
-      const w = `${pre}questions[${i}]`;
-      if (!str(file, q, "id", `${w}.id`)) return;
-      if (qids.has(q.id)) err(file, `${w}.id "${q.id}" が重複`);
-      qids.add(q.id);
-      if (!["choice", "multi", "number"].includes(q.type))
-        err(file, `${w}.type は "choice"（一つ選ぶ）か "multi"（複数選ぶ）か "number"（数値を入れる）`);
-      str(file, q, "prompt", `${w}.prompt`);
-      str(file, q, "explanation", `${w}.explanation`);
-      if (q.type === "number") {
-        checkNumber(file, w, q);
-        return;
-      }
-      if (!Array.isArray(q.choices) || q.choices.length < 2) {
-        err(file, `${w}.choices は2つ以上の選択肢の配列にする`);
-        return;
-      }
-      q.choices.forEach((c, k) =>
-        typeof c === "string" && c.trim() ? checkMarkup(file, `${w}.choices[${k}]`, c) : err(file, `${w}.choices[${k}] が空`),
-      );
-      if (q.choices.length > 20) err(file, `${w}.choices は20個まで`);
-      // 組合せの選択肢：columns（列の見出し）があれば、どの選択肢も「a | b」で同じ数の列にする
-      if (q.columns !== undefined) {
-        if (!Array.isArray(q.columns) || q.columns.length < 2 || q.columns.some((c) => typeof c !== "string" || !c.trim()))
-          err(file, `${w}.columns は2つ以上の見出し（文字列）の配列にする`);
-        else
-          q.choices.forEach((c, k) => {
-            const n = String(c).split("|").length;
-            if (n !== q.columns.length) err(file, `${w}.choices[${k}] の列の数（${n}）が columns（${q.columns.length}）と合わない`);
-          });
-      }
-      if (!Array.isArray(q.answer) || !q.answer.length) {
-        err(file, `${w}.answer は正解の番号の配列にする（例：[2]）`);
-        return;
-      }
-      for (const a of q.answer) {
-        if (!Number.isInteger(a) || a < 1 || a > q.choices.length)
-          err(file, `${w}.answer の ${a} は 1〜${q.choices.length} の整数にする（①が1）`);
-      }
-      if (new Set(q.answer).size !== q.answer.length) err(file, `${w}.answer に同じ番号がある`);
-      if (q.type === "choice" && q.answer.length !== 1)
-        err(file, `${w} は "choice" なので answer は1つだけ（複数なら type を "multi" に）`);
-      if (q.type === "multi" && q.answer.length < 2) err(file, `${w} は "multi" なので answer を2つ以上にする`);
-    });
+    if (!Array.isArray(q.choices) || q.choices.length < 2) {
+      err(file, `${w}.choices は2つ以上の選択肢の配列にする`);
+      return;
+    }
+    q.choices.forEach((c, k) =>
+      typeof c === "string" && c.trim() ? checkMarkup(file, `${w}.choices[${k}]`, c) : err(file, `${w}.choices[${k}] が空`),
+    );
+    if (q.choices.length > 20) err(file, `${w}.choices は20個まで`);
+    // 組合せの選択肢：columns（列の見出し）があれば、どの選択肢も「a | b」で同じ数の列にする
+    if (q.columns !== undefined) {
+      if (!Array.isArray(q.columns) || q.columns.length < 2 || q.columns.some((c) => typeof c !== "string" || !c.trim()))
+        err(file, `${w}.columns は2つ以上の見出し（文字列）の配列にする`);
+      else
+        q.choices.forEach((c, k) => {
+          const n = String(c).split("|").length;
+          if (n !== q.columns.length) err(file, `${w}.choices[${k}] の列の数（${n}）が columns（${q.columns.length}）と合わない`);
+        });
+    }
+    if (!Array.isArray(q.answer) || !q.answer.length) {
+      err(file, `${w}.answer は正解の番号の配列にする（例：[2]）`);
+      return;
+    }
+    for (const a of q.answer) {
+      if (!Number.isInteger(a) || a < 1 || a > q.choices.length)
+        err(file, `${w}.answer の ${a} は 1〜${q.choices.length} の整数にする（①が1）`);
+    }
+    if (new Set(q.answer).size !== q.answer.length) err(file, `${w}.answer に同じ番号がある`);
+    if (q.type === "choice" && q.answer.length !== 1) err(file, `${w} は "choice" なので answer は1つだけ（複数なら type を "multi" に）`);
+    if (q.type === "multi" && q.answer.length < 2) err(file, `${w} は "multi" なので answer を2つ以上にする`);
+  });
 }
 
 // 類似問題（次のステップ）：parent は同じ科目の、一覧に出る問題（それ自身は類似問題でない）

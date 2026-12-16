@@ -60,11 +60,16 @@ class El {
   }
   // ".class" と "tag" だけに対応した簡易セレクタ
   matches(sel) {
-    if (sel.startsWith(".")) return String(this.className || "").split(/\s+/).includes(sel.slice(1));
+    if (sel.startsWith("."))
+      return String(this.className || "")
+        .split(/\s+/)
+        .includes(sel.slice(1));
     return this.tagName === sel.toUpperCase();
   }
   querySelectorAll(sel) {
-    return this.all().slice(1).filter((e) => e.matches(sel));
+    return this.all()
+      .slice(1)
+      .filter((e) => e.matches(sel));
   }
   querySelector(sel) {
     return this.querySelectorAll(sel)[0] || null;
@@ -176,11 +181,20 @@ const all = [...registry.matchAll(/^\s*id:\s*"([^"]+)"/gm)].map((m) => m[1]);
 const ids = process.argv.slice(2).length ? process.argv.slice(2) : all;
 let failed = 0;
 
-for (const id of ids) {
+// id:preset と書くとその preset だけ。id だけなら、ふつうに開いたときと、ファイルの PRESETS の全部を試す
+const runs = [];
+for (const raw of ids) {
+  const [id, only] = raw.split(":");
+  const mod = await import(pathToFileURL(join(ROOT, "js/sims", `${id}.js`)).href).catch(() => ({}));
+  const presets = mod.PRESETS || [];
+  if (only) runs.push([id, only]);
+  else for (const pr of [undefined, ...presets]) runs.push([id, pr]);
+}
+for (const [id, preset] of runs) {
   try {
     const mod = await import(pathToFileURL(join(ROOT, "js/sims", `${id}.js`)).href);
     const root = new El("div");
-    const handle = mod.default.mount(root);
+    const handle = mod.default.mount(root, { preset });
     pump(120);
     // 操作部品を一通り動かす（新しく作られた部品も拾うため数回くり返す）
     for (let round = 0; round < 3; round++) {
@@ -208,12 +222,12 @@ for (const id of ids) {
     }
     pump(600);
     handle && handle.destroy && handle.destroy();
-    console.log(`OK   ${id}`);
+    console.log(`OK   ${id}${preset ? `:${preset}` : ""}`);
     for (const o of overflow) console.log(`  注意: 文字がはみ出しているかもしれない ${o}`);
     overflow = new Set();
   } catch (e) {
     failed++;
-    console.error(`FAIL ${id}: ${e.stack || e}`);
+    console.error(`FAIL ${id}${preset ? `:${preset}` : ""}: ${e.stack || e}`);
   }
 }
 process.exit(failed ? 1 : 0);

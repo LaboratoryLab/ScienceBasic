@@ -30,7 +30,8 @@ export const SIMS = [
     title: "代謝の経路と酵素（変異株の生育）",
     subject: "bio",
     unit: "生物の特徴",
-    summary: "酵素1〜3が順に進める代謝の経路で、どれかの酵素がはたらかない変異株に途中の物質を加えると、生育できるか・何がたまるかを確かめる。",
+    summary:
+      "酵素1〜3が順に進める代謝の経路で、どれかの酵素がはたらかない変異株に途中の物質を加えると、生育できるか・何がたまるかを確かめる。",
   },
   {
     id: "mitosis",
@@ -79,14 +80,16 @@ export const SIMS = [
     title: "転写と翻訳（コドンと終止コドン）",
     subject: "bio",
     unit: "遺伝子とその働き",
-    summary: "DNAの塩基配列からmRNAがつくられ、コドンごとにアミノ酸がつながる様子を1段階ずつ見る。塩基が1つ変わったときの違いも比べる。",
+    summary:
+      "鋳型鎖か非鋳型鎖のどちらかから、もう一方の鎖、mRNA、コドン、アミノ酸の順に1段階ずつ求める。塩基の置換・欠失で何が変わるか、アミノ酸の数（コドンの数−1）も確かめる。",
   },
   {
     id: "codon-frame",
     title: "人工mRNAとコドンの読み枠",
     subject: "bio",
     unit: "遺伝子とその働き",
-    summary: "AAG・AG などのくり返し配列の人工mRNAを、読みはじめの位置を変えて3塩基ずつ区切り、どんなコドンが並ぶか・何種類のポリペプチドができるかを確かめる。",
+    summary:
+      "AAG・AG などのくり返し配列の人工mRNAを、読みはじめの位置を変えて3塩基ずつ区切り、どんなコドンが並ぶか・何種類のポリペプチドができるかを確かめる。",
   },
   {
     id: "transformation",
@@ -121,7 +124,8 @@ export const SIMS = [
     title: "血液凝固",
     subject: "bio",
     unit: "ヒトの体の調節",
-    summary: "傷口に血小板が集まり、フィブリンが血球をからめて血ぺいができるまでを見る。試験管の血液にクエン酸ナトリウムを加えたり、かき混ぜたりしたときの違いも比べる。",
+    summary:
+      "傷口に血小板が集まり、フィブリンが血球をからめて血ぺいができるまでを見る。試験管の血液にクエン酸ナトリウムを加えたり、かき混ぜたりしたときの違いも比べる。",
   },
   {
     id: "kidney",
@@ -311,7 +315,8 @@ export const SIMS = [
     title: "イオン化傾向と電池",
     subject: "chem",
     unit: "酸化還元反応",
-    summary: "2種類の金属で電池をつくり、負極・電子の流れ・電圧を比べる。金属をほかの金属イオンの水溶液に入れたときに析出するかも確かめる。",
+    summary:
+      "2種類の金属で電池をつくり、負極・電子の流れ・電圧を比べる。金属をほかの金属イオンの水溶液に入れたときに析出するかも確かめる。",
   },
 ];
 
@@ -319,7 +324,8 @@ export function findSim(id) {
   return SIMS.find((s) => s.id === id);
 }
 
-export async function mountSim(id, holder) {
+// opts.preset … 問題の数値でシミュレーションを開くための名前（問題データの simPresets。シミュレーションのファイルの PRESETS にある名前）
+export async function mountSim(id, holder, opts = {}) {
   const meta = findSim(id);
   const box = document.createElement("div");
   box.className = "sim";
@@ -355,7 +361,7 @@ export async function mountSim(id, holder) {
   box.appendChild(hint);
   try {
     const mod = await import(`./${id}.js`);
-    return mod.default.mount(box) || null;
+    return mod.default.mount(box, opts) || null;
   } catch (e) {
     console.error(e);
     box.insertAdjacentHTML("beforeend", `<p class="error">シミュレーションを読み込めませんでした。</p>`);

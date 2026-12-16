@@ -78,6 +78,8 @@ function splitVersions(p) {
   return { ...lesson, ...p.practice, lesson };
 }
 const lessonOf = (p) => p.lesson || p;
+// その版（授業用か問題演習）の数値でシミュレーションを開く（データの simPresets）
+const presetOf = (p, simId) => ({ preset: (p.simPresets || {})[simId] });
 // 学習記録は、問題演習を問題の id で、授業用を lesson:<id> で別々に残す
 const lessonKey = (p) => `lesson:${p.id}`;
 const recordOf = (p, kind) => record.get(kind === "lesson" ? lessonKey(p) : p.id);
@@ -310,7 +312,7 @@ async function renderFollowUp(p, kind) {
     const holder = document.createElement("div");
     holder.className = "sim-holder";
     area.appendChild(holder);
-    const handle = await mountSim(simId, holder);
+    const handle = await mountSim(simId, holder, presetOf(lessonOf(p), simId));
     if (handle) cleanups.push(() => handle.destroy && handle.destroy());
   }
   await problemBlock(app.querySelector(".problem-body"), p, {
@@ -378,7 +380,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       for (const simId of ids) {
         const holder = document.createElement("div");
         area.appendChild(holder);
-        const handle = await mountSim(simId, holder);
+        const handle = await mountSim(simId, holder, presetOf(p, simId));
         if (handle) own.push(() => handle.destroy && handle.destroy());
       }
     };
@@ -410,10 +412,12 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       const results = {};
       p.questions.forEach((q) => {
         const box = container.querySelector(`.question[data-qid="${CSS.escape(q.id)}"]`);
-        box.querySelector(".result").insertAdjacentHTML(
-          "beforebegin",
-          `<div class="check-row"><button class="btn small" type="button" data-action="check">この問の解答を見る</button></div>`,
-        );
+        box
+          .querySelector(".result")
+          .insertAdjacentHTML(
+            "beforebegin",
+            `<div class="check-row"><button class="btn small" type="button" data-action="check">この問の解答を見る</button></div>`,
+          );
         box.querySelector('[data-action="check"]').addEventListener("click", () => {
           if (!checkNumbers(container, [q])) return;
           results[q.id] = gradeQuestion(box, q);
@@ -511,8 +515,15 @@ function questionHtml(p, q, i) {
   const hint = q.type === "multi" ? `（${q.answer.length}つ選べ）` : "";
   // columns があれば、組合せの選択肢を表の形（列ごとにそろえる）で出す
   const cols = Array.isArray(q.columns) && q.columns.length ? q.columns : null;
-  const body = (c) => (cols ? tableCells(`|${c}|`).map((x) => `<span class="cell">${inline(x)}</span>`).join("") : `<span>${inline(c)}</span>`);
-  const colHead = cols ? `<li class="choice-head" aria-hidden="true"><span class="pad"></span>${cols.map((c) => `<span class="cell">${inline(c)}</span>`).join("")}</li>` : "";
+  const body = (c) =>
+    cols
+      ? tableCells(`|${c}|`)
+          .map((x) => `<span class="cell">${inline(x)}</span>`)
+          .join("")
+      : `<span>${inline(c)}</span>`;
+  const colHead = cols
+    ? `<li class="choice-head" aria-hidden="true"><span class="pad"></span>${cols.map((c) => `<span class="cell">${inline(c)}</span>`).join("")}</li>`
+    : "";
   return `
     <div class="question" data-qid="${escapeHtml(q.id)}">
       ${head}${hint ? `<p><small>${hint}</small></p>` : ""}</div>
@@ -704,7 +715,10 @@ async function renderSims(params = {}) {
       <button class="chip" data-section="" aria-pressed="${!current}">すべて（${problems.length}）</button>
       ${sections
         .filter((sec) => sec.list.length)
-        .map((sec) => `<button class="chip" data-section="${sec.no}" aria-pressed="${current === sec}">第${sec.no}問（${sec.list.length}）</button>`)
+        .map(
+          (sec) =>
+            `<button class="chip" data-section="${sec.no}" aria-pressed="${current === sec}">第${sec.no}問（${sec.list.length}）</button>`,
+        )
         .join("")}
     </div>
     ${shown
@@ -781,7 +795,7 @@ async function renderLesson(id) {
     const holder = document.createElement("div");
     holder.className = "sim-holder";
     area.appendChild(holder);
-    const handle = await mountSim(simId, holder);
+    const handle = await mountSim(simId, holder, presetOf(lp, simId));
     if (handle) cleanups.push(() => handle.destroy && handle.destroy());
   }
   const showNext = nextArea(p, "lesson");
@@ -846,7 +860,12 @@ async function renderRecord() {
     .map((p) => {
       const r = record.get(p.id);
       const h = record.historyOf(r);
-      const trail = h.length ? `${h.length > 4 ? "… → " : ""}${h.slice(-4).map((x) => `${x.c}/${x.t}`).join(" → ")}` : "未解答";
+      const trail = h.length
+        ? `${h.length > 4 ? "… → " : ""}${h
+            .slice(-4)
+            .map((x) => `${x.c}/${x.t}`)
+            .join(" → ")}`
+        : "未解答";
       return `<tr${p.parent ? ' class="next-row"' : ""}${record.missedLast(r) ? ' data-miss="1"' : ""}>
         <td><a href="${link(`p-${p.id}`)}">${p.parent ? '<span class="next-label">次のステップ</span>' : ""}${inline(p.title)}</a></td>
         <td>${trail}</td>
@@ -855,7 +874,10 @@ async function renderRecord() {
       </tr>`;
     })
     .join("");
-  const recs = problems.flatMap((p) => [p, ...followUpsOf(p)]).map((p) => record.get(p.id)).filter(Boolean);
+  const recs = problems
+    .flatMap((p) => [p, ...followUpsOf(p)])
+    .map((p) => record.get(p.id))
+    .filter(Boolean);
   const solvedCount = problems.filter(solved).length;
   const sumC = recs.reduce((a, r) => a + r.lastCorrect, 0);
   const sumT = recs.reduce((a, r) => a + r.lastTotal, 0);
