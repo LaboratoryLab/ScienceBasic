@@ -49,7 +49,11 @@ export default {
     const C = CONFIGS[preset] || CONFIGS["micrometer-01"];
     const { ctx, W, H } = createCanvas(root, 720, 400, "顕微鏡の視野に見える接眼ミクロメーターと対物ミクロメーター、または細胞");
     const ui = controls(root);
-    const st = { mode: "calib", mag: C.mag, offset: 4, specimen: C.specimen, show: false, phase: 0, playing: false };
+    // ステージの位置は μm で持ち、視野の中心を軸に拡大する（倍率を上げると、10倍の視野の中央部分が大きく見える）
+    const STEP = C.per[40]; // スライダー1目盛で動くステージの距離（μm）
+    const ppu10 = DIV / C.per[10]; // 10倍で 1 μm が何 px か
+    const zoomOf = (mag) => C.per[10] / C.per[mag]; // 10倍に対する拡大率
+    const st = { mode: "calib", mag: C.mag, k: 4, specimen: C.specimen, show: false, phase: 0, playing: false, z: zoomOf(C.mag) };
     select(ui, {
       label: "操作",
       options: [
@@ -85,12 +89,12 @@ export default {
     });
     slider(ui, {
       label: "ステージを左右に動かす",
-      min: -20,
-      max: 20,
+      min: -100,
+      max: 100,
       step: 1,
-      value: 4,
-      format: (v) => (v === 0 ? "目盛りの0にそろった" : `${v > 0 ? "右" : "左"}へ ${Math.abs(v)}`),
-      onInput: (v) => (st.offset = v),
+      value: st.k,
+      format: (v) => (v === 0 ? `${C.mag}倍で目盛りの0がそろう位置` : `${v > 0 ? "右" : "左"}へ ${num(Math.abs(v) * STEP)} μm`),
+      onInput: (v) => (st.k = v),
     });
     button(ui, "目盛りを読む", () => (st.show = !st.show), false);
     // 原形質流動だけが時間で動くので、オオカナダモのときだけ再生ボタンを出す
@@ -108,10 +112,20 @@ export default {
       CY = 200,
       R = 165,
       X0 = CX - (DIV * N_DIV) / 2;
+    // 10倍で接眼の目盛り0の位置に来るステージ上の点（視野の中心からの μm）
+    const U0 = (X0 - CX) / (ppu10 * zoomOf(C.mag)); // はじめの倍率で、目盛りの0（狙う細胞の左端）が接眼の0にそろう
+    const stageU = () => U0 + st.k * STEP; // 対物ミクロメーターの0・狙う細胞の左端のステージ上の位置
     const anim = loop(
       root,
       (dt) => {
         if (st.playing && st.specimen === "elodea" && st.mode === "measure") st.phase += dt * 0.12;
+        // 対物レンズを替えたら、視野の中心を軸に 0.5 秒ほどで拡大・縮小する
+        const zT = zoomOf(st.mag);
+        if (st.z !== zT) {
+          const f = Math.min(1, dt * 7);
+          st.z = Math.exp(Math.log(st.z) + (Math.log(zT) - Math.log(st.z)) * f);
+          if (Math.abs(Math.log(st.z / zT)) < 0.004) st.z = zT;
+        }
         draw();
       },
       { player: false },
@@ -144,34 +158,44 @@ export default {
 
     function drawCalib(ppu) {
       const objPx = OBJ_DIV_UM * ppu;
-      const ox = X0 + st.offset;
+      const ox = CX + stageU() * ppu; // 対物ミクロメーターの目盛り0
+      const OBJ_N = 100; // 1 mm を100等分
       const y = CY + 8;
       ctx.fillStyle = "rgba(47,111,179,0.06)";
-      ctx.fillRect(CX - R, y, R * 2, 40);
+      ctx.fillRect(CX - R, y, R * 2, 54);
+      const j0 = Math.max(0, Math.ceil((CX - R - ox) / objPx)),
+        j1 = Math.min(OBJ_N, Math.floor((CX + R - ox) / objPx));
       ctx.strokeStyle = COLORS.blue;
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.moveTo(ox, y);
-      ctx.lineTo(CX + R, y);
-      for (let j = 0; ox + j * objPx <= CX + R; j++) {
+      if (j1 >= j0) {
+        ctx.moveTo(Math.max(ox, CX - R), y);
+        ctx.lineTo(Math.min(ox + OBJ_N * objPx, CX + R), y);
+      }
+      for (let j = j0; j <= j1; j++) {
         const x = ox + j * objPx;
         const h = j % 10 === 0 ? 26 : j % 5 === 0 ? 20 : 14;
         ctx.moveTo(x, y);
         ctx.lineTo(x, y + h);
       }
       ctx.stroke();
+      // 対物ミクロメーターの目盛りの番号（間隔が広いほど細かく付ける）
+      const every = objPx >= 40 ? 1 : objPx >= 20 ? 5 : 10;
+      for (let j = Math.ceil(j0 / every) * every; j <= j1; j += every)
+        text(ctx, String(j), ox + j * objPx, y + 44, { size: 12, align: "center", color: COLORS.blue });
       const hits = [];
+      if (st.z !== zoomOf(st.mag)) return hits; // 切り替えの途中は読まない
       for (let i = 0; i <= N_DIV; i++) {
         const xo = X0 + i * DIV;
         const j = (xo - ox) / objPx;
-        if (j >= -1e-6 && Math.abs(j - Math.round(j)) * objPx < 0.6) hits.push({ i, j: Math.round(j), x: xo });
+        if (j >= -1e-6 && j <= OBJ_N + 1e-6 && Math.abs(j - Math.round(j)) * objPx < 0.6) hits.push({ i, j: Math.round(j), x: xo });
       }
       ctx.fillStyle = COLORS.orange;
       for (const h of hits) {
         ctx.beginPath();
         ctx.moveTo(h.x, CY + 3);
-        ctx.lineTo(h.x - 5, CY + 12 + 40);
-        ctx.lineTo(h.x + 5, CY + 12 + 40);
+        ctx.lineTo(h.x - 5, CY + 34);
+        ctx.lineTo(h.x + 5, CY + 34);
         ctx.globalAlpha = 0.35;
         ctx.fill();
         ctx.globalAlpha = 1;
@@ -179,29 +203,40 @@ export default {
       return hits;
     }
 
+    // 狙う細胞：0番目の列のうち、左端が接眼の目盛り0にいちばん近い細胞
+    const targetCol = (sx, pitch) => Math.round((X0 - sx) / pitch);
+
     function brick(sp, ppu, sx, fillCell) {
-      for (let row = -12; row <= 12; row++) {
-        const yTop = CY - (sp.width / 2) * ppu + row * sp.width * ppu;
-        if (yTop > CY + R || yTop + sp.width * ppu < CY - R) continue;
-        const shift = (((row % 2) + 2) % 2) * (sp.length / 2) * ppu;
-        for (let col = -8; col <= 8; col++) {
-          const x = sx + shift + col * sp.length * ppu;
-          if (x > CX + R || x + sp.length * ppu < CX - R) continue;
-          fillCell(x, yTop, row === 0 && col === 0);
+      const L = sp.length * ppu,
+        Wd = sp.width * ppu;
+      const tc = targetCol(sx, L);
+      const rows = Math.ceil(R / Wd) + 1;
+      for (let row = -rows; row <= rows; row++) {
+        const yTop = CY - Wd / 2 + row * Wd;
+        if (yTop > CY + R || yTop + Wd < CY - R) continue;
+        const shift = (((row % 2) + 2) % 2) * (L / 2);
+        const c0 = Math.floor((CX - R - sx - shift) / L) - 1,
+          c1 = Math.ceil((CX + R - sx - shift) / L) + 1;
+        for (let col = c0; col <= c1; col++) {
+          const x = sx + shift + col * L;
+          if (x > CX + R || x + L < CX - R) continue;
+          fillCell(x, yTop, row === 0 && col === tc);
         }
       }
+      return sx + tc * L;
     }
 
     function drawSpecimen(ppu) {
+      let edge = 0; // 狙う細胞の左端（画面上の位置）
       const sp = SPECIMENS[st.specimen];
-      const sx = X0 + st.offset * 2; // 狙う細胞の左端（画面上の位置）
+      const sx = CX + stageU() * ppu; // 細胞の並びの基準（10倍で目盛り0に来る細胞の左端）
       const L = sp.length * ppu,
         Wd = sp.width * ppu;
       if (st.specimen === "onion" || st.specimen === "elodea") {
         const elodea = st.specimen === "elodea";
         ctx.fillStyle = elodea ? "#eef7e4" : "#f7efd9";
         ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
-        brick(sp, ppu, sx, (x, y, target) => {
+        edge = brick(sp, ppu, sx, (x, y, target) => {
           ctx.strokeStyle = elodea ? "#5e8a3a" : "#8a6d3b";
           ctx.lineWidth = 2;
           ctx.strokeRect(x, y, L, Wd);
@@ -238,6 +273,7 @@ export default {
           }
         });
       } else if (st.specimen === "cheek") {
+        edge = sx;
         ctx.fillStyle = "#fbf6f1";
         ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
         const cells = [
@@ -274,13 +310,19 @@ export default {
         ctx.fillStyle = lactic ? "#f6f6f2" : "#fbf3f2";
         ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
         const gap = lactic ? 6 : 11;
-        for (let row = -40; row <= 40; row++) {
-          for (let col = -40; col <= 40; col++) {
+        const pitch = gap * ppu;
+        const tc = targetCol(sx, pitch);
+        edge = sx + tc * pitch;
+        const rows = Math.min(120, Math.ceil((R + 20) / (pitch * 0.87)) + 1);
+        const c0 = Math.max(tc - 240, Math.floor((CX - R - 30 - sx) / pitch) - 1),
+          c1 = Math.min(tc + 240, Math.ceil((CX + R + 30 - sx) / pitch) + 1);
+        for (let row = -rows; row <= rows; row++) {
+          for (let col = c0; col <= c1; col++) {
             const cx = sx + (sp.length / 2 + col * gap + (row % 2 ? gap / 2 : 0)) * ppu;
             const cy = CY + row * gap * 0.87 * ppu;
             if (Math.abs(cx - CX) > R + 20 || Math.abs(cy - CY) > R + 20) continue;
             if (lactic) {
-              if ((row * 7 + col * 3) % 5 === 1 && !(row === 0 && col === 0)) continue;
+              if ((((row * 7 + col * 3) % 5) + 5) % 5 === 1 && !(row === 0 && col === tc)) continue;
               ctx.strokeStyle = "#6f7a8a";
               ctx.lineWidth = Math.max(2, Wd);
               ctx.lineCap = "round";
@@ -300,7 +342,7 @@ export default {
               ctx.arc(cx, cy, r * 0.45, 0, Math.PI * 2);
               ctx.fill();
             }
-            if (row === 0 && col === 0) {
+            if (row === 0 && col === tc) {
               ctx.strokeStyle = COLORS.orange;
               ctx.lineWidth = 2.5;
               ctx.beginPath();
@@ -310,26 +352,47 @@ export default {
           }
         }
       }
+      return edge;
+    }
+
+    // 10倍のとき、40倍に替えると見える範囲（視野の中央部分）を点線で示す
+    function zoomGuide() {
+      const r40 = R / zoomOf(40);
+      ctx.strokeStyle = COLORS.purple;
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(CX, CY, r40, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      text(ctx, "40倍で見える範囲", CX, CY - r40 - 6, { size: 12, align: "center", color: COLORS.purple, bold: true });
     }
 
     function draw() {
       ctx.clearRect(0, 0, W, H);
       const per = C.per[st.mag];
-      const ppu = DIV / per; // 1 μm が何 px に見えるか
+      const ppu = ppu10 * st.z; // 1 μm が何 px に見えるか（切り替えの途中は間の値）
+      const settled = st.z === zoomOf(st.mag);
       if (preset in CONFIGS) text(ctx, C.head, 14, 20, { size: 13, bold: true, color: COLORS.purple });
       ctx.fillStyle = "#222";
       ctx.beginPath();
       ctx.arc(CX, CY, R + 8, 0, Math.PI * 2);
       ctx.fill();
-      let hits = [];
+      let hits = [],
+        edge = 0;
       clipField(() => {
         ctx.fillStyle = "#fdfdf8";
         ctx.fillRect(CX - R, CY - R, R * 2, R * 2);
         if (st.mode === "calib") hits = drawCalib(ppu);
-        else drawSpecimen(ppu);
+        else edge = drawSpecimen(ppu);
         ocularScale();
+        if (settled && st.mag === 10) zoomGuide();
       });
-      text(ctx, `視野（対物${st.mag}倍）`, CX, 392, { size: 12, align: "center", color: COLORS.muted });
+      text(ctx, settled ? `視野（対物${st.mag}倍）` : "対物レンズを切り替え中…", CX, 392, {
+        size: 12,
+        align: "center",
+        color: COLORS.muted,
+      });
 
       const x = 410;
       if (st.mode === "calib") {
@@ -338,12 +401,22 @@ export default {
         text(ctx, "重なっている目盛り（オレンジ）", x, 110, { size: 13, color: COLORS.orange, bold: true });
         const list = hits.slice(0, 5).map((h) => `接眼 ${h.i} ↔ 対物 ${h.j}`);
         list.forEach((s, k) => text(ctx, s, x + 10, 134 + k * 20, { size: 13 }));
-        if (!hits.length) text(ctx, "ステージを動かして、目盛りの0どうしを合わせよう", x + 10, 134, { size: 12, color: COLORS.muted });
+        if (hits.length >= 2) {
+          const a = hits[0],
+            b = hits[hits.length - 1];
+          text(ctx, `→ 2か所の間：接眼 ${b.i - a.i} 目盛 ＝ 対物 ${b.j - a.j} 目盛`, x + 10, 236, {
+            size: 13,
+            bold: true,
+            color: COLORS.orange,
+          });
+        }
+        if (!hits.length && settled)
+          text(ctx, "ステージを動かして重なる所を探そう", x + 10, 134, { size: 12, color: COLORS.muted });
         if (st.show) {
           const c = coincidences(per);
           const last = c[c.length - 1];
           const [oc, obj] = (C.pair && C.pair[st.mag]) || [last.oc, last.obj];
-          text(ctx, "求め方", x, 258, { size: 13, bold: true });
+          text(ctx, "求め方", x, 262, { size: 13, bold: true });
           text(ctx, `接眼 ${oc} 目盛 ＝ 対物 ${obj} 目盛 ＝ ${obj * OBJ_DIV_UM} μm`, x, 282, { size: 13 });
           text(ctx, `接眼1目盛 ＝ ${obj * OBJ_DIV_UM} ÷ ${oc} ＝ ${num(per)} μm`, x, 306, { size: 15, bold: true, color: COLORS.green });
           const other = st.mag === 10 ? 40 : 10;
@@ -367,7 +440,7 @@ export default {
             text(ctx, `${num(n)} × ${num(per)} μm ＝ ${sp.length} μm`, x, 194, { size: 16, bold: true, color: COLORS.green });
             if (n < 4) text(ctx, "目盛り数が少なく読み取りにくい → 倍率を上げる", x, 220, { size: 12, color: COLORS.red });
           }
-          if (st.offset !== 0) text(ctx, "（ステージを0に合わせると読みやすい）", x, 246, { size: 12, color: COLORS.muted });
+          if (Math.abs(edge - X0) > 1) text(ctx, "（左端を0に合わせると読みやすい）", x, 246, { size: 12, color: COLORS.muted });
         } else {
           text(ctx, "「目盛りを読む」で答えを表示", x, 168, { size: 12, color: COLORS.muted });
         }
