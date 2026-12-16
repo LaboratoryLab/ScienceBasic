@@ -352,7 +352,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
         ${p.questions.map((q, i) => questionHtml(p, q, i)).join("")}
         <div class="nav-row">
           ${perQuestion ? "" : `<button class="btn" data-action="grade">解答する</button>`}
-          <button class="btn secondary" data-action="reset">やり直す</button>
+          <button class="btn secondary" data-action="reset" hidden>やり直す</button>
         </div>
       </section>
       <section class="panel commentary" hidden>
@@ -395,6 +395,10 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       });
     });
 
+    // 「やり直す」は、解答した（授業用では1問でも答え合わせした）あとに出す
+    const showReset = () => {
+      container.querySelector('[data-action="reset"]').hidden = false;
+    };
     const showAfter = () => {
       const wrap = container.querySelector(".a-sims-wrap");
       if (wrap) {
@@ -413,6 +417,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
         box.querySelector('[data-action="check"]').addEventListener("click", () => {
           if (!checkNumbers(container, [q])) return;
           results[q.id] = gradeQuestion(box, q);
+          showReset();
           const done = Object.keys(results).length;
           if (done === p.questions.length) {
             container.querySelector(".commentary").hidden = false;
@@ -426,6 +431,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       container.querySelector('[data-action="grade"]').addEventListener("click", () => {
         if (!checkNumbers(container, p.questions)) return;
         grade(container, p);
+        showReset();
         scrollToTop(top);
         showAfter();
         if (onDone) onDone();
@@ -448,6 +454,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       restoreFrom = null;
       restoreAnswers(container, p, r.answers);
       grade(container, p, { save: false });
+      showReset();
       const day = new Date(r.lastAt).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" });
       container
         .querySelector(".questions")
