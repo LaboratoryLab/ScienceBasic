@@ -349,6 +349,11 @@ h2 {
   flex-wrap: wrap;
 }
 
+/* 「解答する」は、「やり直す」が隠れているときも右側に置く */
+.nav-row .grade-btn {
+  margin-left: auto;
+}
+
 /* シミュレーション共通 */
 .sim {
   background: var(--card);

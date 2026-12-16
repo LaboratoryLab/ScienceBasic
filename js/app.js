@@ -351,8 +351,8 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       <section class="panel questions">
         ${p.questions.map((q, i) => questionHtml(p, q, i)).join("")}
         <div class="nav-row">
-          ${perQuestion ? "" : `<button class="btn" data-action="grade">解答する</button>`}
           <button class="btn secondary" data-action="reset" hidden>やり直す</button>
+          ${perQuestion ? "" : `<button class="btn grade-btn" data-action="grade">解答する</button>`}
         </div>
       </section>
       <section class="panel commentary" hidden>
