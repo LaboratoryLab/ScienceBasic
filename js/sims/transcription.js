@@ -141,7 +141,7 @@ export default {
       DX = 28,
       GAP = 9;
     const bx = (i) => X0 + i * DX + Math.floor(i / 3) * GAP;
-    const Y = { non: 40, tmp: 80, mrna: 176, num: 222, aa: 256, orig: 302, count: 350 };
+    const Y = { tmp: 40, non: 80, mrna: 140, num: 186, aa: 222, orig: 268, count: 318 };
 
     function box(b, x, y, { hi = false, hidden = false } = {}) {
       if (hidden) {
@@ -199,8 +199,8 @@ export default {
 
       // DNAの2本鎖（与えられた鎖を青で示す）
       for (const [row, seq, label] of [
-        ["non", dna, "非鋳型鎖"],
         ["tmp", tmp, "鋳型鎖"],
+        ["non", dna, "非鋳型鎖"],
       ]) {
         const y = Y[row];
         const isGiven = (row === "non") === givenNon;
@@ -213,27 +213,36 @@ export default {
         ctx.lineWidth = 1.5;
         for (let i = 0; i < dna.length; i++) {
           ctx.beginPath();
-          ctx.moveTo(bx(i) + 12, Y.non + 25);
-          ctx.lineTo(bx(i) + 12, Y.tmp - 1);
+          ctx.moveTo(bx(i) + 12, Y.tmp + 25);
+          ctx.lineTo(bx(i) + 12, Y.non - 1);
           ctx.stroke();
         }
       }
-      if (m && !m.to && step >= 1) text(ctx, "▲欠失した位置", bx(m.pos) - 4, Y.tmp + 42, { size: 12, color: COLORS.red, align: "center" });
+      if (m && !m.to && step >= 1) text(ctx, "▲欠失した位置", bx(m.pos) - 4, Y.non + 40, { size: 12, color: COLORS.red, align: "center" });
 
       // mRNA
       text(ctx, "mRNA", 14, Y.mrna + 17, { size: 13, bold: true });
       if (step >= 2) {
         if (step === 2) {
-          for (let i = 0; i < dna.length; i += 3)
-            arrow(ctx, bx(i) + 12, Y.tmp + 28, bx(i) + 12, Y.mrna - 4, { color: COLORS.purple, width: 1.5, head: 7 });
-          text(ctx, "鋳型鎖に相補的（A→U、T→A、G→C、C→G）", bx(dna.length - 1) + 24, Y.tmp + 62, {
-            size: 12,
+          // 鋳型鎖の右端から mRNA の右端へ「転写」の矢印（非鋳型鎖の列はまたがない）
+          const xr = bx(dna.length - 1) + 30,
+            xv = xr + 20;
+          ctx.strokeStyle = COLORS.purple;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(xr, Y.tmp + 12);
+          ctx.lineTo(xv, Y.tmp + 12);
+          ctx.lineTo(xv, Y.mrna + 12);
+          ctx.stroke();
+          arrow(ctx, xv, Y.mrna + 12, xr, Y.mrna + 12, { color: COLORS.purple, width: 2, head: 8 });
+          text(ctx, "転写", xv + 6, (Y.tmp + Y.mrna) / 2 + 18, { size: 13, color: COLORS.purple, bold: true });
+          text(ctx, "mRNA は鋳型鎖に相補的（A→U、T→A、G→C、C→G）＝ 非鋳型鎖の T を U にした並び", 14, Y.mrna + 50, {
+            size: 13,
             color: COLORS.purple,
-            align: "right",
+            bold: true,
           });
         }
         [...mrna].forEach((b, i) => box(b, bx(i), Y.mrna, { hi: i === hiPos }));
-        if (step === 2) text(ctx, "＝ 非鋳型鎖の T を U にした並び", 14, Y.mrna + 46, { size: 13, color: COLORS.purple, bold: true });
       } else {
         [...mrna].forEach((b, i) => box(b, bx(i), Y.mrna, { hidden: true }));
       }
