@@ -13,12 +13,13 @@ const PHASES = [
 ];
 const TOTAL = PHASES.reduce((s, p) => s + p.dur, 0);
 
-// 染色体（2n = 4）：長い相同染色体2本、短い相同染色体2本
+// 染色体（2n = 4）：長い相同染色体2本、短い相同染色体2本。
+// start は間期の核の中での位置と向き、plate は中期に赤道面で並ぶ高さ、waves・phase は間期の糸のうねり。
 const CHROMS = [
-  { len: 46, color: "#d0473a", start: [-30, -22, 0.6], plate: -60 },
-  { len: 46, color: "#e98b3a", start: [26, 24, -0.5], plate: 20 },
-  { len: 28, color: "#2f6fb3", start: [24, -30, 1.3], plate: -20 },
-  { len: 28, color: "#3aa0c8", start: [-24, 28, 0.2], plate: 60 },
+  { len: 46, color: "#d0473a", start: [-18, -30, 0.35], plate: -72, waves: 2.2, phase: 0.3 },
+  { len: 46, color: "#e98b3a", start: [14, 30, -0.35], plate: 24, waves: 2.4, phase: 1.9 },
+  { len: 28, color: "#2f6fb3", start: [44, -6, 1.45], plate: -24, waves: 1.6, phase: 0.8 },
+  { len: 28, color: "#3aa0c8", start: [-44, 10, 1.65], plate: 66, waves: 1.5, phase: 2.6 },
 ];
 
 // 顕微鏡像での各時期の割合（観察される細胞数の割合 ≒ 各時期の長さの割合）
@@ -47,43 +48,60 @@ function dnaAt(t) {
   return 4;
 }
 
-// 染色体1本（angle の向きに長さ len）。sister=true なら2本の染色分体
-function drawChrom(ctx, x, y, len, angle, color, width, sister, alpha = 1) {
+// 染色体を1本の「ひも」として描く。間期から分裂期まで同じ描き方で、凝縮の度合いなどを連続的に変える。
+//   cond：凝縮の度合い（0＝細い糸状に広がる、1＝太く短い）
+//   rep：DNAの複製が済んだ割合（0〜1）。複製された部分は2本（染色分体）に分かれて見える
+//   bend：後期に極へ引かれる染色分体の「く」の字の曲がり（dir は引かれる向き、-1 左・1 右）
+const ORIGINS = [0.18, 0.5, 0.82]; // 複製起点（1本の染色体に複数ある）
+const smooth = (t) => {
+  const u = clamp(t, 0, 1);
+  return u * u * (3 - 2 * u);
+};
+function repShape(u, rep) {
+  if (rep <= 0) return 0;
+  if (rep >= 1) return 1;
+  const h = rep * 0.2;
+  let f = 0;
+  for (const o of ORIGINS) f = Math.max(f, smooth((h - Math.abs(u - o)) / 0.035));
+  return f;
+}
+function drawStrand(ctx, c, { x, y, ang, cond = 0, rep = 0, bend = 0, dir = 1, scale = 1, alpha = 1, sisters = true, gapScale = 1, wave = 1 }) {
+  const L = lerp(c.len * 1.7, c.len, cond) * scale;
+  const A = 7 * (1 - cond) * scale * wave;
+  const lw = lerp(2, 3.4, cond) * Math.sqrt(scale);
+  const gap = lerp(2.4, 2.4, cond) * Math.sqrt(scale) * gapScale;
+  const ax = Math.cos(ang),
+    ay = Math.sin(ang),
+    nx = -ay,
+    ny = ax;
+  const N = 48;
+  const point = (u, off) => {
+    const along = (u - 0.5) * L;
+    const perp = A * Math.sin(u * Math.PI * 2 * c.waves + c.phase) + dir * bend * Math.abs(u - 0.5) * L * 0.75 + off;
+    return [x + ax * along + nx * perp, y + ay * along + ny * perp];
+  };
   ctx.save();
-  ctx.translate(x, y);
-  ctx.rotate(angle);
   ctx.globalAlpha = alpha;
-  ctx.strokeStyle = color;
+  ctx.strokeStyle = c.color;
+  ctx.lineWidth = lw;
   ctx.lineCap = "round";
-  ctx.lineWidth = width;
-  const offs = sister ? [-width * 0.6, width * 0.6] : [0];
-  for (const o of offs) {
+  ctx.lineJoin = "round";
+  for (const s of sisters ? [-1, 1] : [0]) {
     ctx.beginPath();
-    ctx.moveTo(-len / 2, o);
-    ctx.lineTo(len / 2, o);
+    for (let i = 0; i <= N; i++) {
+      const u = i / N;
+      const [px, py] = point(u, s * gap * repShape(u, rep));
+      i ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
     ctx.stroke();
   }
+  // 動原体（染色分体どうしがくっついている所）
+  const [mx, my] = point(0.5, 0);
   ctx.fillStyle = "#333";
   ctx.beginPath();
-  ctx.arc(0, 0, width * 0.55, 0, Math.PI * 2);
+  ctx.arc(mx, my, lerp(2, 3.4, cond) * Math.sqrt(scale), 0, Math.PI * 2);
   ctx.fill();
   ctx.restore();
-}
-
-// 後期の染色分体（極の方へ引かれて「く」の字になる）
-function drawPulled(ctx, x, y, len, dir, color, width) {
-  ctx.strokeStyle = color;
-  ctx.lineWidth = width;
-  ctx.lineCap = "round";
-  ctx.beginPath();
-  ctx.moveTo(x - dir * len * 0.35, y - len * 0.45);
-  ctx.lineTo(x, y);
-  ctx.lineTo(x - dir * len * 0.35, y + len * 0.45);
-  ctx.stroke();
-  ctx.fillStyle = "#333";
-  ctx.beginPath();
-  ctx.arc(x, y, width * 0.6, 0, Math.PI * 2);
-  ctx.fill();
 }
 
 export default {
@@ -97,7 +115,7 @@ export default {
       label: "表示",
       options: [
         { value: "cell", label: "1個の細胞の分裂とDNA量" },
-        { value: "field", label: "タマネギの根端（顕微鏡像）" },
+        { value: "field", label: "根の先端（顕微鏡像）" },
       ],
       onChange: (v) => {
         st.mode = v;
@@ -180,10 +198,56 @@ export default {
         poleR = 370;
       const plateX = cx;
       const k = ph.key;
+      const R_NUC = 75;
+      const nucleus = (x, y, r, a) => {
+        ctx.fillStyle = `rgba(239,228,245,${a})`;
+        ctx.strokeStyle = `rgba(138,106,166,${a})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      };
+      const nucleolus = (x, y, r, a) => {
+        ctx.fillStyle = `rgba(168,136,192,${a})`;
+        ctx.beginPath();
+        ctx.arc(x, y, r, 0, Math.PI * 2);
+        ctx.fill();
+      };
+      // 赤の染色体を拡大して、複製で2本の染色分体になる様子を見せる（間期〜前期のはじめ）
+      const inset = (cond, rep, a) => {
+        if (a <= 0) return;
+        const c = CHROMS[0];
+        const bx = 300,
+          by = 80,
+          bw = 92,
+          bh = 246;
+        ctx.save();
+        ctx.globalAlpha = a;
+        ctx.strokeStyle = "rgba(208,71,58,0.45)";
+        ctx.lineWidth = 1;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        ctx.moveTo(cx + c.start[0] + 30, cy + c.start[1] - 8);
+        ctx.lineTo(bx, by + 30);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = "#ffffff";
+        ctx.strokeStyle = COLORS.line;
+        ctx.beginPath();
+        ctx.rect(bx, by, bw, bh);
+        ctx.fill();
+        ctx.stroke();
+        text(ctx, "赤の染色体", bx + bw / 2, by + 18, { align: "center", size: 12, color: COLORS.muted });
+        text(ctx, "を拡大", bx + bw / 2, by + 33, { align: "center", size: 12, color: COLORS.muted });
+        ctx.restore();
+        drawStrand(ctx, c, { x: bx + bw / 2, y: by + 140, ang: Math.PI / 2, cond, rep, scale: 2.3, gapScale: 1.6, wave: 0.45, alpha: a });
+      };
+      const caption = (s) => text(ctx, s, cx, 358, { align: "center", size: 13, color: COLORS.purple, bold: true });
 
-      // 紡錘体
+      // 紡錘体（前期に現れ、後期まで）
       if (k === "pro" || k === "meta" || k === "ana") {
-        const a = k === "pro" ? ph.p : 1;
+        const a = k === "pro" ? clamp((ph.p - 0.3) / 0.7, 0, 1) : 1;
         ctx.strokeStyle = `rgba(90,110,100,${0.35 * a})`;
         ctx.lineWidth = 1;
         for (let i = -4; i <= 4; i++) {
@@ -195,56 +259,34 @@ export default {
       }
 
       if (k === "G1" || k === "S" || k === "G2") {
-        // 核（染色体は糸状に広がっていて見えにくい）
-        ctx.fillStyle = "#efe4f5";
-        ctx.strokeStyle = "#8a6aa6";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 75, 0, Math.PI * 2);
-        ctx.fill();
-        ctx.stroke();
-        ctx.fillStyle = "#a888c0";
-        ctx.beginPath();
-        ctx.arc(cx + 22, cy - 18, 13, 0, Math.PI * 2);
-        ctx.fill();
-        const copies = k === "G1" ? 1 : k === "S" ? 1 + ph.p : 2;
-        CHROMS.forEach((c, i) => {
-          for (let j = 0; j < Math.floor(copies + 0.001) + (copies % 1 > 0 ? 1 : 0); j++) {
-            const a = j === 1 && copies < 2 ? copies - 1 : 1;
-            ctx.globalAlpha = 0.45 * a;
-            ctx.strokeStyle = c.color;
-            ctx.lineWidth = 1.3;
-            ctx.beginPath();
-            const [sx, sy] = c.start;
-            for (let s = 0; s <= 40; s++) {
-              const u = s / 40;
-              const x = cx + sx + Math.cos(u * 12 + i) * 18 + (u - 0.5) * 30 + j * 3;
-              const y = cy + sy + Math.sin(u * 9 + i * 2) * 14 + j * 3;
-              s ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
-            }
-            ctx.stroke();
-          }
-        });
-        ctx.globalAlpha = 1;
-        if (k === "S") text(ctx, "DNAの複製", cx, cy + 100, { align: "center", color: COLORS.purple, bold: true });
-      } else if (k === "pro") {
-        // 核膜が消え、染色体が凝縮して太く短くなる
-        ctx.strokeStyle = `rgba(138,106,166,${1 - ph.p})`;
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(cx, cy, 75, 0, Math.PI * 2);
-        ctx.stroke();
+        nucleus(cx, cy, R_NUC, 1);
+        nucleolus(cx + 8, cy + 2, 10, 1);
+        const rep = k === "G1" ? 0 : k === "S" ? ph.p : 1;
         CHROMS.forEach((c) => {
           const [sx, sy, ang] = c.start;
-          drawChrom(ctx, cx + sx, cy + sy, c.len * lerp(1.6, 1, ph.p), ang, c.color, lerp(2, 6, ph.p), true, lerp(0.4, 1, ph.p));
+          drawStrand(ctx, c, { x: cx + sx, y: cy + sy, ang, cond: 0, rep });
         });
+        inset(0, rep, 1);
+        if (k === "G1") caption("染色体は細い糸状にほどけて核の中に広がっている");
+        else if (k === "S") caption("複製起点から複製が進み、複製された部分が2本に分かれる");
+        else caption("複製が終わり、どの染色体も2本の染色分体がくっついている");
+      } else if (k === "pro") {
+        // 核膜と核小体が消え、同じ染色体がその場で凝縮して太く短くなる
+        nucleus(cx, cy, R_NUC, 1 - ph.p);
+        nucleolus(cx + 8, cy + 2, 10, 1 - ph.p);
+        const cond = ease(ph.p);
+        CHROMS.forEach((c) => {
+          const [sx, sy, ang] = c.start;
+          drawStrand(ctx, c, { x: cx + sx, y: cy + sy, ang, cond, rep: 1 });
+        });
+        inset(cond, 1, 1 - clamp(ph.p / 0.4, 0, 1));
+        caption("染色体が凝縮して太く短くなり、核膜が消える");
       } else if (k === "meta") {
         const m = ease(clamp(ph.p / 0.5, 0, 1));
         CHROMS.forEach((c) => {
           const [sx, sy, ang] = c.start;
           const x = lerp(cx + sx, plateX, m);
           const y = lerp(cy + sy, cy + c.plate, m);
-          drawChrom(ctx, x, y, c.len, lerp(ang, Math.PI / 2, m), c.color, 6, true);
           if (m > 0.6) {
             ctx.strokeStyle = "rgba(60,80,70,0.6)";
             ctx.lineWidth = 1;
@@ -255,16 +297,18 @@ export default {
             ctx.lineTo(x + 4, y);
             ctx.stroke();
           }
+          drawStrand(ctx, c, { x, y, ang: lerp(ang, Math.PI / 2, m), cond: 1, rep: 1 });
         });
         if (m > 0.8) text(ctx, "赤道面", plateX, 92, { align: "center", color: COLORS.muted, size: 12 });
+        caption("染色体が赤道面に並ぶ");
       } else if (k === "ana") {
+        // 2本の染色分体が分かれ、それぞれ1本の染色体として両極へ引かれる
         const m = ease(ph.p);
         CHROMS.forEach((c) => {
           const y = cy + c.plate * lerp(1, 0.55, m);
-          const xl = lerp(plateX - 6, 105, m);
-          const xr = lerp(plateX + 6, 335, m);
-          drawPulled(ctx, xl, y, c.len, -1, c.color, 5);
-          drawPulled(ctx, xr, y, c.len, 1, c.color, 5);
+          const xl = lerp(plateX - 2.4, 105, m);
+          const xr = lerp(plateX + 2.4, 335, m);
+          const bend = clamp(m * 3, 0, 1);
           ctx.strokeStyle = "rgba(60,80,70,0.6)";
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -273,31 +317,34 @@ export default {
           ctx.moveTo(poleR, cy);
           ctx.lineTo(xr, y);
           ctx.stroke();
+          drawStrand(ctx, c, { x: xl, y, ang: Math.PI / 2, cond: 1, sisters: false, bend, dir: -1 });
+          drawStrand(ctx, c, { x: xr, y, ang: Math.PI / 2, cond: 1, sisters: false, bend, dir: 1 });
         });
+        caption("染色分体が分かれて両極へ移動する");
       } else if (k === "telo") {
+        // 極に着いた染色体が、間期と同じ糸状にほどけて新しい核に包まれる
         const m = ease(ph.p);
-        for (const nx of [110, 330]) {
-          ctx.fillStyle = `rgba(239,228,245,${m})`;
-          ctx.strokeStyle = `rgba(138,106,166,${m})`;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.arc(nx, cy, 55, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          CHROMS.forEach((c, i) => {
-            drawChrom(
-              ctx,
-              nx + (i - 1.5) * 10,
-              cy + c.plate * 0.45,
-              c.len * lerp(0.9, 1.3, m),
-              Math.PI / 2 + i * 0.3 * m,
-              c.color,
-              lerp(5, 1.5, m),
-              false,
-              lerp(1, 0.5, m),
-            );
+        const S = 0.68;
+        [
+          [110, 105, -1],
+          [330, 335, 1],
+        ].forEach(([nx, ex, dir]) => {
+          nucleus(nx, cy, 55, m);
+          nucleolus(nx + 8 * S, cy + 2 * S, 7, clamp((m - 0.6) / 0.4, 0, 1));
+          CHROMS.forEach((c) => {
+            const [sx, sy, ang] = c.start;
+            drawStrand(ctx, c, {
+              x: lerp(ex, nx + sx * S, m),
+              y: lerp(cy + c.plate * 0.55, cy + sy * S, m),
+              ang: lerp(Math.PI / 2, ang, m),
+              cond: 1 - m,
+              bend: 1 - m,
+              dir,
+              scale: lerp(1, S, m),
+              sisters: false,
+            });
           });
-        }
+        });
         // 細胞板：中央から外側へ広がる
         const half = 130 * m;
         ctx.strokeStyle = "#4f7f44";
@@ -307,6 +354,7 @@ export default {
         ctx.lineTo(plateX, cy + half);
         ctx.stroke();
         if (m > 0.3) text(ctx, "細胞板", plateX + 6, cy - half + 14, { color: "#4f7f44", size: 12, bold: true });
+        caption("染色体がほどけて核ができ、細胞板で細胞質が分かれる");
       }
 
       // DNA量のグラフ
