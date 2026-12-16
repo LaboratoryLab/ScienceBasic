@@ -3,9 +3,9 @@ import { createCanvas, controls, select, button, note, loop, text, axes, clamp, 
 
 // 放射能の割合（%）。説明用の目安。
 export const RESULT = {
+  N: { label: "標識なし", sup: 0, pellet: 0, progeny: false },
   P: { label: "³²P（DNAを標識）", sup: 30, pellet: 70, progeny: true },
   S: { label: "³⁵S（タンパク質を標識）", sup: 80, pellet: 20, progeny: false },
-  N: { label: "標識なし（くらべる用）", sup: 0, pellet: 0, progeny: false },
 };
 
 const STEPS = [
@@ -25,37 +25,23 @@ const STEPS = [
   { title: "② 大腸菌に感染させる", lines: ["標識したファージを大腸菌と", "混ぜる。ファージは尾部で", "大腸菌の表面に付着する。"] },
   { title: "③ 中身を注入する", lines: ["ファージは頭部の中身だけを", "大腸菌の中に入れる。", "殻（タンパク質）は外に残る。"] },
   {
-    title: "④ ミキサーで撹拌する",
-    dur: 5,
+    title: "④ 撹拌・遠心分離する",
     lines: [
-      "激しく混ぜて、大腸菌の表面に",
-      "付いている殻を振り落とす。",
-      "DNAはすでに大腸菌の中に",
-      "入っているので、大腸菌と",
-      "いっしょに動く。",
-      "殻（タンパク質）だけが",
-      "液の中に散らばる。",
+      "ミキサーで撹拌して、大腸菌の",
+      "表面に付いた殻を外す。",
+      "遠心分離すると、大腸菌",
+      "（中にDNA）は沈殿し、",
+      "殻（タンパク質）は上澄みに残る。",
+      "↓ くわしい様子は、下の",
+      "「撹拌と遠心分離」で見られる。",
     ],
   },
   {
-    title: "⑤ 遠心分離する",
-    dur: 6,
-    lines: [
-      "遠心分離機で高速で回すと、",
-      "重い大腸菌（中にDNA）は",
-      "管の底に沈む（沈殿）。",
-      "軽いファージの殻（タンパク質）",
-      "は液に残る（上澄み）。",
-      "→ タンパク質とDNAが",
-      "　上下に分かれる。",
-    ],
-  },
-  {
-    title: "⑥ 放射能を測定する",
+    title: "⑤ 放射能を測定する",
     lines: ["³²P は主に沈殿（大腸菌）、", "³⁵S は主に上澄み（殻）から", "検出される。", "→ 大腸菌の中に入ったのは", "　DNA。"],
   },
   {
-    title: "⑦ 子ファージができる",
+    title: "⑥ 子ファージができる",
     lines: [
       "大腸菌の中で、入ったDNAを",
       "もとに子ファージ（DNAも殻も）",
@@ -68,15 +54,41 @@ const STEPS = [
   },
 ];
 
+// 撹拌と遠心分離の場面の説明（phage-separation で使う）
+export const SEPARATION_STEPS = [
+  {
+    title: "1 ミキサーで撹拌する",
+    dur: 5,
+    lines: [
+      "激しく混ぜて、大腸菌の表面に",
+      "付いている殻を振り落とす。",
+      "DNAはすでに大腸菌の中に",
+      "入っているので、大腸菌と",
+      "いっしょに動く。",
+      "殻（タンパク質）だけが",
+      "液の中に散らばる。",
+    ],
+  },
+  {
+    title: "2 遠心分離する",
+    dur: 6,
+    lines: [
+      "遠心分離機で高速で回すと、",
+      "重い大腸菌（中にDNA）は",
+      "管の底に沈む（沈殿）。",
+      "軽いファージの殻（タンパク質）",
+      "は液に残る（上澄み）。",
+      "→ タンパク質とDNAが",
+      "　上下に分かれる。",
+    ],
+  },
+];
+
 export default {
   mount(root) {
     const { ctx, W, H } = createCanvas(root, 720, 380, "T2ファージが大腸菌に感染し、DNAを注入する様子と、遠心分離・放射能の測定");
     const ui = controls(root);
-    const st = { step: 0, t: 0, label: "P" };
-    const r = rng(7);
-    // 試験管の中の粒：大腸菌（中にファージのDNA）と、ファージの殻
-    const cells = Array.from({ length: 11 }, () => ({ x: r(), y: r(), a: r() * 6.28, d: r() }));
-    const shells = Array.from({ length: 22 }, (_, k) => ({ host: k % 11, side: k < 11 ? -1 : 1, x: r(), y: r(), d: r() }));
+    const st = { step: 0, t: 0, label: "N" };
 
     select(ui, {
       label: "標識",
@@ -91,7 +103,7 @@ export default {
     const next = button(ui, "次へ →", () => go(st.step + 1), false);
     note(
       root,
-      "<strong>赤</strong>が放射性同位体で標識した部分。DNAとタンパク質を別々に標識できるのは、DNAにはPが、タンパク質にはSが含まれるため。放射能の割合は説明用の目安。「標識なし」を選ぶと、目印がないので放射能はどこからも検出されず、DNAとタンパク質の行き先を見分けられないことが確かめられる。",
+      "<strong>赤</strong>が放射性同位体で標識した部分。DNAとタンパク質を別々に標識できるのは、DNAにはPが、タンパク質にはSが含まれるため。放射能の割合は説明用の目安。「標識なし」では目印がないので放射能はどこからも検出されず、DNAとタンパク質の行き先を見分けられない。³²P・³⁵S に切り替えて、赤い部分のゆくえを追ってみよう。",
     );
 
     function go(i) {
@@ -107,6 +119,106 @@ export default {
       draw();
     });
 
+    const art = phageArt(ctx, st);
+    const { RED, DNA, phage, ecoli, isP, isS, infectionScene } = art;
+
+    function chart(t) {
+      const bars =
+        st.label === "N"
+          ? [
+              ["N", "sup", "上澄み"],
+              ["N", "pellet", "沈殿"],
+            ]
+          : [
+              ["P", "sup", "³²P 上澄み"],
+              ["P", "pellet", "³²P 沈殿"],
+              ["S", "sup", "³⁵S 上澄み"],
+              ["S", "pellet", "³⁵S 沈殿"],
+            ];
+      const box = { x: 70, y: 60, w: 300, h: 240 };
+      const { px, py } = axes(ctx, box, {
+        xMin: 0,
+        xMax: bars.length,
+        yMin: 0,
+        yMax: 100,
+        yLabel: "放射能の割合（%）",
+        yTicks: [0, 25, 50, 75, 100],
+      });
+      const e = ease(t);
+      bars.forEach(([lab, key, name], k) => {
+        const v = RESULT[lab][key] * e;
+        const on = lab === st.label;
+        ctx.fillStyle = on ? (key === "pellet" ? RED : "#e8928a") : "#cfd8d3";
+        const x = px(k + 0.2),
+          w = px(k + 0.8) - x;
+        ctx.fillRect(x, py(v), w, py(0) - py(v));
+        text(ctx, name, x + w / 2, box.y + box.h + 16, { size: 12, align: "center", bold: on });
+        if (t > 0.9) text(ctx, `${RESULT[lab][key]}%`, x + w / 2, py(v) - 6, { size: 12, align: "center" });
+      });
+      if (st.label === "N" && t > 0.5)
+        text(ctx, "標識なし：上澄みからも沈殿からも放射能は検出されない（0%）", 20, 360, { size: 13, bold: true, color: COLORS.muted });
+    }
+
+    function progeny(t) {
+      const P = isP();
+      const ex = 210,
+        ey = 220;
+      const burst = t > 0.55;
+      ecoli(ex, ey, 300, 110, burst ? 1 - (t - 0.55) * 2 : 1);
+      const n = 8;
+      for (let k = 0; k < n; k++) {
+        const a = (k / n) * Math.PI * 2;
+        const spread = burst ? ease((t - 0.55) / 0.45) * 90 : 0;
+        const x = ex + Math.cos(a) * (60 + spread) * (k % 2 ? 1 : 0.7);
+        const y = ey + 25 + Math.sin(a) * (20 + spread * 0.6);
+        const show = t > (k / n) * 0.5;
+        if (!show) continue;
+        // ³²P は子ファージの一部に入る。³⁵S は入らない。
+        phage(x, y, 0.9, { dnaRed: P && k % 3 === 0 });
+      }
+      if (t > 0.9) {
+        text(ctx, P ? "一部の子ファージのDNAに ³²P" : isS() ? "子ファージに ³⁵S は入らない" : "標識なし：子ファージにも放射能はない", ex, 360, {
+          size: 13,
+          align: "center",
+          bold: true,
+          color: P ? RED : COLORS.muted,
+        });
+      }
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      const t = st.t;
+      const s = st.step;
+      if (s === 0) {
+        phage(140, 290, 4, { shellRed: isS(), dnaRed: isP() });
+        text(ctx, "頭部（タンパク質の殻）", 230, 110, { size: 13, color: isS() ? RED : COLORS.ink });
+        text(ctx, "中身：DNA", 230, 140, { size: 13, color: isP() ? RED : DNA, bold: true });
+        text(ctx, "尾部（タンパク質）", 230, 230, { size: 13, color: isS() ? RED : COLORS.ink });
+        if (st.label === "N") text(ctx, "標識なし：どこにも目印をつけない", 230, 300, { size: 14, bold: true, color: COLORS.muted });
+        else text(ctx, `標識：${RESULT[st.label].label}`, 230, 300, { size: 14, bold: true, color: RED });
+      } else if (s <= 3) infectionScene(t, s);
+      else if (s === 4) chart(t);
+      else progeny(t);
+
+      // 説明
+      const x = 450;
+      const stp = STEPS[s];
+      text(ctx, stp.title, x, 44, { size: 16, bold: true, color: COLORS.green });
+      stp.lines.forEach((l, k) => text(ctx, l, x, 76 + k * 22, { size: 13 }));
+      text(ctx, `${s + 1} / ${STEPS.length}`, 700, 366, { size: 12, align: "right", color: COLORS.muted });
+    }
+
+    return { destroy: () => anim.stop() };
+  },
+};
+
+// ファージ・大腸菌・試験管などの絵。st.label（N/P/S）と st.t を見て描く。phage-separation でも使う。
+export function phageArt(ctx, st) {
+    const r = rng(7);
+    // 試験管の中の粒：大腸菌（中にファージのDNA）と、ファージの殻
+    const cells = Array.from({ length: 11 }, () => ({ x: r(), y: r(), a: r() * 6.28, d: r() }));
+    const shells = Array.from({ length: 22 }, (_, k) => ({ host: k % 11, side: k < 11 ? -1 : 1, x: r(), y: r(), d: r() }));
     const RED = COLORS.red;
     const GRAY = "#8c9a93";
     const DNA = "#3a4a8c";
@@ -214,7 +326,7 @@ export default {
           wavy(ex + dx - 20, ey - 10 + (k % 2) * 22, 40 * grow, P ? RED : DNA, k * 7);
         }
       });
-      if (phase === 3) text(ctx, "殻が外れる", ex, 40, { size: 13, align: "center", bold: true, color: S ? RED : GRAY });
+      if (phase === 3) text(ctx, "撹拌で殻が外れる", ex, 40, { size: 13, align: "center", bold: true, color: S ? RED : GRAY });
     }
 
     // 小さな大腸菌（中に入ったファージのDNAを描く）
@@ -416,95 +528,5 @@ export default {
       }
     }
 
-    function chart(t) {
-      const bars =
-        st.label === "N"
-          ? [
-              ["N", "sup", "上澄み"],
-              ["N", "pellet", "沈殿"],
-            ]
-          : [
-              ["P", "sup", "³²P 上澄み"],
-              ["P", "pellet", "³²P 沈殿"],
-              ["S", "sup", "³⁵S 上澄み"],
-              ["S", "pellet", "³⁵S 沈殿"],
-            ];
-      const box = { x: 70, y: 60, w: 300, h: 240 };
-      const { px, py } = axes(ctx, box, {
-        xMin: 0,
-        xMax: bars.length,
-        yMin: 0,
-        yMax: 100,
-        yLabel: "放射能の割合（%）",
-        yTicks: [0, 25, 50, 75, 100],
-      });
-      const e = ease(t);
-      bars.forEach(([lab, key, name], k) => {
-        const v = RESULT[lab][key] * e;
-        const on = lab === st.label;
-        ctx.fillStyle = on ? (key === "pellet" ? RED : "#e8928a") : "#cfd8d3";
-        const x = px(k + 0.2),
-          w = px(k + 0.8) - x;
-        ctx.fillRect(x, py(v), w, py(0) - py(v));
-        text(ctx, name, x + w / 2, box.y + box.h + 16, { size: 12, align: "center", bold: on });
-        if (t > 0.9) text(ctx, `${RESULT[lab][key]}%`, x + w / 2, py(v) - 6, { size: 12, align: "center" });
-      });
-      if (st.label === "N" && t > 0.5)
-        text(ctx, "標識なし：上澄みからも沈殿からも放射能は検出されない（0%）", 20, 360, { size: 13, bold: true, color: COLORS.muted });
-    }
-
-    function progeny(t) {
-      const P = isP();
-      const ex = 210,
-        ey = 220;
-      const burst = t > 0.55;
-      ecoli(ex, ey, 300, 110, burst ? 1 - (t - 0.55) * 2 : 1);
-      const n = 8;
-      for (let k = 0; k < n; k++) {
-        const a = (k / n) * Math.PI * 2;
-        const spread = burst ? ease((t - 0.55) / 0.45) * 90 : 0;
-        const x = ex + Math.cos(a) * (60 + spread) * (k % 2 ? 1 : 0.7);
-        const y = ey + 25 + Math.sin(a) * (20 + spread * 0.6);
-        const show = t > (k / n) * 0.5;
-        if (!show) continue;
-        // ³²P は子ファージの一部に入る。³⁵S は入らない。
-        phage(x, y, 0.9, { dnaRed: P && k % 3 === 0 });
-      }
-      if (t > 0.9) {
-        text(ctx, P ? "一部の子ファージのDNAに ³²P" : isS() ? "子ファージに ³⁵S は入らない" : "標識なし：子ファージにも放射能はない", ex, 360, {
-          size: 13,
-          align: "center",
-          bold: true,
-          color: P ? RED : COLORS.muted,
-        });
-      }
-    }
-
-    function draw() {
-      ctx.clearRect(0, 0, W, H);
-      const t = st.t;
-      const s = st.step;
-      if (s === 0) {
-        phage(140, 290, 4, { shellRed: isS(), dnaRed: isP() });
-        text(ctx, "頭部（タンパク質の殻）", 230, 110, { size: 13, color: isS() ? RED : COLORS.ink });
-        text(ctx, "中身：DNA", 230, 140, { size: 13, color: isP() ? RED : DNA, bold: true });
-        text(ctx, "尾部（タンパク質）", 230, 230, { size: 13, color: isS() ? RED : COLORS.ink });
-        if (st.label === "N") text(ctx, "標識なし：どこにも目印をつけない", 230, 300, { size: 14, bold: true, color: COLORS.muted });
-        else text(ctx, `標識：${RESULT[st.label].label}`, 230, 300, { size: 14, bold: true, color: RED });
-      } else if (s <= 2) infectionScene(t, s);
-      else if (s === 3) stirScene(t);
-      else if (s === 4) centrifugeScene(t);
-      else if (s === 5) chart(t);
-      else progeny(t);
-
-      // 説明
-      const x = 450;
-      const stp = STEPS[s];
-      text(ctx, stp.title, x, 44, { size: 16, bold: true, color: COLORS.green });
-      stp.lines.forEach((l, k) => text(ctx, l, x, 76 + k * 22, { size: 13 }));
-      text(ctx, `${s + 1} / ${STEPS.length}`, 700, 366, { size: 12, align: "right", color: COLORS.muted });
-    }
-
-    return { destroy: () => anim.stop() };
-  },
-};
+    return { RED, GRAY, DNA, phage, ecoli, wavy, isP, isS, infectionScene, miniCell, miniShell, tubeShape, stirScene, centrifugeScene };
+}
