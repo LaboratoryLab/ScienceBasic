@@ -1012,7 +1012,8 @@ body.sim-open {
   }
 
   .layout-b .gb-side,
-  .walkthrough.layout-b .gb-side {
+  .walkthrough.layout-b .gb-side,
+  .figure.layout-b .gb-side {
     order: 0;
     position: sticky;
     top: 64px;
