@@ -338,7 +338,7 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
     // 「大きく表示」の中では画面の高さに合わせて上限を広げる
     const full = el.closest(".graph-box.full");
     const rows = cols === 2 ? Math.ceil(list.length / 2) : list.length;
-    const maxPlot = full ? Math.max(260, Math.round((window.innerHeight - 140) / rows) - 90) : 260;
+    const maxPlot = full ? Math.max(200, Math.round((window.innerHeight - 230) / rows) - 125) : 260;
     el.innerHTML = list
       .map((g, i) => {
         const own = typeof ids[i] === "string" ? marks.filter((m) => (m.graph ?? ids[0]) === ids[i]) : [];
