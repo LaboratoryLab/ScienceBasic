@@ -3,7 +3,7 @@ import { SIMS, findSim, mountSim } from "./sims/registry.js";
 import { SUBJECTS, findSubject, sectionOf } from "./subjects.js";
 import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
-import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
+import { mountGraphs, mountFigure, mountWalkthrough, graphLayout } from "./graph.js";
 
 const app = document.getElementById("app");
 const SUBJECT_KEY = "kyoutsu-kiso:subject";
@@ -411,12 +411,18 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
 
     // ③④のグラフ：リード文の図、問の図、選択肢のグラフ
     const specs = specsOf(p);
+    // 配置案B では、図の右の列にリード文（問の図なら問の文）を移す
+    const before = (el) => {
+      const out = [];
+      for (let n = el.parentNode.firstChild; n && n !== el; n = n.nextSibling) out.push(n);
+      return out;
+    };
     const lg = container.querySelector(".lead-graphs");
-    if (lg) own.push(mountFigure(lg, specs, p.leadGraphs));
+    if (lg) own.push(mountFigure(lg, specs, p.leadGraphs, { side: before(lg) }));
     p.questions.forEach((q) => {
       const box = container.querySelector(`.question[data-qid="${CSS.escape(q.id)}"]`);
       const qg = box.querySelector(".q-graphs");
-      if (qg) own.push(mountFigure(qg, specs, q.graphs));
+      if (qg) own.push(mountFigure(qg, specs, q.graphs, { side: before(qg) }));
       box
         .querySelectorAll(".cg")
         .forEach((el) => own.push(mountGraphs(el, specs, [choiceGraph(q, Number(el.dataset.k))], [], { mini: true })));
@@ -981,6 +987,16 @@ function jissenCard(p, kind) {
     </a>`;
 }
 
+// グラフの配置の試作（今の形・案A・案B）を見比べるための切り替え。URL の ?layout= を変えて開き直す
+function layoutSwitch() {
+  const cur = graphLayout();
+  const opt = (v, label) => {
+    const href = `${location.pathname}${v ? `?layout=${v}` : ""}${location.hash}`;
+    return v === cur ? `<strong aria-current="true">${label}</strong>` : `<a href="${escapeHtml(href)}">${label}</a>`;
+  };
+  return `<p class="layout-switch">グラフの配置（試作）：${opt("", "今の形")}｜${opt("a", "案A 横並び＋下に操作")}｜${opt("b", "案B 左にグラフ＋右に操作")}</p>`;
+}
+
 async function renderJissen(id, kind) {
   const J = JISSEN[kind];
   setTab(J.tab);
@@ -1006,6 +1022,7 @@ async function renderJissen(id, kind) {
       ${skillBadges(p)}
       <span class="badge stars" title="難易度">${stars(p.difficulty)}</span>
     </div>
+    ${layoutSwitch()}
     <h1 class="problem-top">${inline(v.title)}</h1>
     ${
       lesson

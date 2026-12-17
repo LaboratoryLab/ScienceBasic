@@ -926,6 +926,111 @@ body.sim-open {
   height: auto;
 }
 
+/* 箱の本体：グラフの列（.gb-main）と操作パネルの列（.gb-side） */
+.graph-box {
+  container: gbox / inline-size;
+}
+
+.gb-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.gb-main,
+.gb-side {
+  min-width: 0;
+}
+
+.gb-side:empty {
+  display: none;
+}
+
+/* 今の形：操作パネル（説明と前へ・次へ）はグラフの上 */
+.graph-box:not(.layout-a):not(.layout-b) .gb-side,
+.figure.layout-b .gb-side {
+  order: -1;
+}
+
+.layout-switch {
+  margin: 4px 0 8px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.layout-switch strong {
+  color: var(--ink);
+}
+
+/* 配置案A：グラフを横に並べ、操作パネルは下。狭い画面では横にめくる */
+.graph-set.grid3 {
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 8px;
+}
+
+.graph-set.swipe {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-behavior: smooth;
+  padding-bottom: 4px;
+}
+
+.graph-set.swipe .graph-cell {
+  flex: 0 0 90%;
+  scroll-snap-align: start;
+}
+
+.swipe-hint {
+  margin: 2px 2px 0;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.layout-a .gb-side {
+  border-top: 1px solid var(--line);
+  padding-top: 6px;
+}
+
+/* 配置案B：グラフを小さくして左に縦並び、操作パネルは右（狭い画面では画面の下に固定） */
+.walkthrough.layout-b .gb-side {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  background: #fff;
+  border-top: 1px solid var(--line);
+  padding: 6px 2px 4px;
+}
+
+@container gbox (min-width: 560px) {
+  .layout-b .gb-body {
+    display: grid;
+    grid-template-columns: minmax(0, 3fr) minmax(240px, 2fr);
+    gap: 14px;
+    align-items: start;
+  }
+
+  .layout-b .gb-side,
+  .walkthrough.layout-b .gb-side {
+    order: 0;
+    position: sticky;
+    top: 64px;
+    bottom: auto;
+    border-top: 0;
+    border-left: 1px solid var(--line);
+    padding: 0 0 0 12px;
+  }
+
+  .graph-box.full.layout-b .gb-side {
+    top: 0;
+  }
+
+  .layout-b .gb-side .wt-text {
+    min-height: 0;
+  }
+}
+
 /* 段階的な解説：説明 → 前へ・次へ → グラフ（説明を読んでからグラフを見る。スマホでもボタンの位置がほぼ動かない） */
 .walkthrough .wt-text {
   margin: 4px 2px 6px;
@@ -991,6 +1096,19 @@ body.sim-open {
   max-width: 900px;
   margin-left: auto;
   margin-right: auto;
+}
+
+.graph-box.full.layout-a .graph-set,
+.graph-box.full.layout-b .gb-body {
+  max-width: 1400px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+.graph-box.full.layout-b .graph-set,
+.graph-box.full.layout-b .wt-text,
+.graph-box.full.layout-b .wt-nav {
+  max-width: none;
 }
 
 @media (max-width: 600px) {
