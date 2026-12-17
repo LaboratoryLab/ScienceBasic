@@ -149,7 +149,8 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
   const xLabelH = g.x.label ? FS_SMALL + 6 : 0;
   const tickH = mini ? 4 : FS + 8;
   // PCの広い画面でも縦に伸びすぎないよう、描画域の高さに上限をつける（「大きく表示」では上限を広げる）
-  const plotH = mini ? Math.max(70, Math.round(width * 0.42)) : Math.min(maxPlot, Math.max(120, Math.round((W - L - R) * 0.5)));
+  //   plot …… 描画域の高さを直接決める（配置案A・Bで画面の高さに収めるとき）
+  const plotH = mini ? Math.max(70, Math.round(width * 0.42)) : (plot ?? Math.min(maxPlot, Math.max(120, Math.round((W - L - R) * 0.5))));
   const B = T + plotH;
   const H = B + tickH + xLabelH + 8;
   const PW = W - L - R;
