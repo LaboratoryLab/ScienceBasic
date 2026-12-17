@@ -5,6 +5,10 @@
     "graph-oxygen-01.json",
     "graph-cellcycle-01.json",
     "graph-immune-01.json",
-    "graph-kidney-01.json"
+    "graph-kidney-01.json",
+    "graph-succession-01.json",
+    "graph-fish-01.json",
+    "graph-thyroid-01.json",
+    "graph-biome-01.json"
   ]
 }
