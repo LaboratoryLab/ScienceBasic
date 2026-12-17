@@ -1,3 +1,10 @@
 {
-  "files": ["graph-insulin-01.json"]
+  "files": [
+    "graph-insulin-01.json",
+    "graph-photo-01.json",
+    "graph-oxygen-01.json",
+    "graph-cellcycle-01.json",
+    "graph-immune-01.json",
+    "graph-kidney-01.json"
+  ]
 }

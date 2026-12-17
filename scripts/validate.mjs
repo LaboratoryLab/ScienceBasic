@@ -466,6 +466,9 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
       err(file, `skills は読み取りの型の番号の配列（${skillNos.join("・")}）`);
     for (const k of ["simulations", "questionSimulations", "simPresets", "daimon", "parent", "media"])
       if (p[k] !== undefined) err(file, `${k} は③④の問題には書かない`);
+    // 画面の幅で並び方が変わるので、並べ方に頼る言い方（上の図・左右など）を使わない（図1・図2と呼ぶ）
+    const pos = JSON.stringify(p).match(/(上|下|左|右)の(図|グラフ)|(上下|左右)(で|に)(見比べ|並)/g);
+    if (pos) err(file, `並べ方に頼る言い方「${[...new Set(pos)].join("・")}」がある（図1・図2のように番号で呼ぶ）`);
     const specs = checkGraphs(file, "", p.graphs);
     checkWalk(file, "guide", p.guide, specs);
     checkJissenBody(file, p, "", specs);

@@ -2,7 +2,7 @@
 // グラフはデータ（問題の JSON の graphs）から、置き場所の実際の幅に合わせて描き直す（文字を12px以上に保つため）。
 //   kind   "line"（折れ線）・"scatter"（散布図）・"bar"（棒グラフ）・"hist"（度数分布・ヒストグラム）
 //   x, y   { label, min, max, step, minor }。bar の x は { label, categories: [...] }
-//   series [{ name, points: [[x, y], ...] }]（bar・hist は values: [...]）。style（solid / dashed / dotted）、marker（circle / square / triangle / none）、ref: true（灰色の参考線）
+//   series [{ name, points: [[x, y], ...] }]（bar・hist は values: [...]）。style（solid / dashed / dotted）、marker（circle / square / triangle / none）、ref: true（灰色の参考線）、legend: false（凡例に出さない。系列が1つで縦軸の名前と同じときなど）
 // 段階的な解説（walkthrough）の各段階は、marks で強調するところを指定する（drawMarks を参照）。
 import { escapeHtml, inline } from "./text.js";
 
@@ -120,7 +120,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
     top += FS_SMALL + 6;
   }
   // 凡例（名前のある系列だけ）。横に並べ、入りきらなければ折り返す
-  const legend = visible.filter((s) => s.name && !(mini && s.ref && !s.legend));
+  const legend = visible.filter((s) => s.name && s.legend !== false && !(mini && s.ref && !s.legend));
   if (legend.length && !(mini && g.noLegend)) {
     let x = L;
     let rowY = top + 10;

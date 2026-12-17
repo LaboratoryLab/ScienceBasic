@@ -18,7 +18,7 @@ paths:
 
 ## グラフ（graphs）
 
-- `{ id, title, kind, x, y, series }`。kind は `line`・`scatter`・`bar`・`hist`。軸は `{ label, min, max, step, minor }`（bar の横軸は `categories`）。系列は `{ name, points: [[x, y]...] }`（bar・hist は `values`）。`ref: true` は灰色の破線の参考線。
+- `{ id, title, kind, x, y, series }`。kind は `line`・`scatter`・`bar`・`hist`。軸は `{ label, min, max, step, minor }`（bar の横軸は `categories`）。系列は `{ name, points: [[x, y]...] }`（bar・hist は `values`）。`ref: true` は灰色の破線の参考線。`legend: false` は凡例に出さない（系列が1つだけのヒストグラムなど）。
 - 値はすべてオリジナル。読み取らせる値は主な目盛りか `minor` の細い線の上に置く（スマホで読めるように）。目盛りは1軸12本まで。
 - 図はコードで描く（SVG）。画像ファイルは使わない。文字は12px以上（描き手が幅に合わせて描き直す）。
 - `leadGraphs` はリード文の下に出す図。問の中に出す図は `questions[].graphs`。
