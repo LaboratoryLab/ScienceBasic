@@ -84,7 +84,7 @@ async function loadJissen(s = subject) {
   jissenCache[s.key] = (await Promise.all(index.files.map((f) => fetchJson(`${s.jissen.dir}/${f}`)))).map(splitVersions);
   return jissenCache[s.key];
 }
-// 型は作問・集計用の番号。画面には番号を出さず、読み取りの名前だけを出す
+// 型は作問・集計用の番号。番号は画面に出さない。型の名前は問題ページだけに出す（一覧には出さない）
 const skillName = (n) => ((subject.jissen && subject.jissen.skills.find((x) => x.no === n)) || { name: "" }).name;
 const skillBadges = (p) =>
   (p.skills || [])
@@ -941,34 +941,14 @@ const JISSEN = {
   },
 };
 
-async function renderJissenList(kind, params = {}) {
+async function renderJissenList(kind) {
   const J = JISSEN[kind];
   setTab(J.tab);
   const list = await loadJissen();
-  const skills = (subject.jissen ? subject.jissen.skills : []).filter((sk) => list.some((p) => (p.skills || []).includes(sk.no)));
-  const cur = params.skill;
-  const shown = cur ? list.filter((p) => (p.skills || []).includes(cur)) : list;
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の${J.name}</h1>
     <p class="lead-note">${escapeHtml(J.lead)}</p>
-    <div class="filters" role="group" aria-label="読み取りの型で絞り込む">
-      <button class="chip" data-skill="" aria-pressed="${!cur}">すべて（${list.length}）</button>
-      ${skills
-        .map(
-          (sk) =>
-            `<button class="chip" data-skill="${sk.no}" aria-pressed="${cur === sk.no}">${escapeHtml(sk.name)}（${
-              list.filter((p) => (p.skills || []).includes(sk.no)).length
-            }）</button>`,
-        )
-        .join("")}
-    </div>
-    ${list.length ? `<div class="card-grid">${shown.map((p) => jissenCard(p, kind)).join("")}</div>` : `<p class="panel">まだ問題がありません。</p>`}`;
-  app.querySelectorAll(".chip").forEach((b) =>
-    b.addEventListener("click", () => {
-      const n = b.dataset.skill;
-      location.hash = n ? link(`${J.tab}s-${n}`) : link(J.tab);
-    }),
-  );
+    ${list.length ? `<div class="card-grid">${list.map((p) => jissenCard(p, kind)).join("")}</div>` : `<p class="panel">まだ問題がありません。</p>`}`;
 }
 
 function jissenCard(p, kind) {
@@ -979,7 +959,6 @@ function jissenCard(p, kind) {
     <a class="card" href="${link(`${JISSEN[kind].tab}-${p.id}`)}">
       <div class="badges">
         <span class="badge">${escapeHtml(p.unit)}</span>
-        ${skillBadges(p)}
         ${done}
       </div>
       <h3>${inline(v.title)}</h3>
@@ -1115,7 +1094,7 @@ async function renderRecord(only = "") {
 // URLの # 以降は英数字とハイフンだけにする（埋め込み表示でも壊れないように）。
 // 科目の prefix（生物基礎は空、化学基礎は c-）のあとに：
 // home 問題一覧 / d-<番号> 共通テストの大問で絞り込み / review 前回間違えた問題 / p-<問題id> / sims 授業用の一覧 / sims-d-<番号> / lesson-<問題id> 授業用ページ / sim-<id> シミュレーション単体 /
-// jk ③実践解説の一覧 / jks-<型> / jk-<問題id> / je ④実践演習の一覧 / jes-<型> / je-<問題id> / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
+// jk ③実践解説の一覧 / jk-<問題id> / je ④実践演習の一覧 / je-<問題id>（以前の型別の一覧 jks-<型>・jes-<型> は一覧を出す） / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
 async function route() {
   clearView();
   let h = location.hash.replace(/^#/, "");
@@ -1138,8 +1117,8 @@ async function route() {
     else if ((m = rest.match(/^record-(p|j)$/))) await renderRecord(m[1]);
     else if (rest === "jk") await renderJissenList("lesson");
     else if (rest === "je") await renderJissenList("p");
-    else if ((m = rest.match(/^jks-(\d+)$/))) await renderJissenList("lesson", { skill: Number(m[1]) });
-    else if ((m = rest.match(/^jes-(\d+)$/))) await renderJissenList("p", { skill: Number(m[1]) });
+    else if ((m = rest.match(/^jks-(\d+)$/))) await renderJissenList("lesson");
+    else if ((m = rest.match(/^jes-(\d+)$/))) await renderJissenList("p");
     else if ((m = rest.match(/^jk-([a-z0-9-]+)$/))) await renderJissen(m[1], "lesson");
     else if ((m = rest.match(/^je-([a-z0-9-]+)$/))) await renderJissen(m[1], "p");
     else if (rest === "review") await renderList({ review: true });
