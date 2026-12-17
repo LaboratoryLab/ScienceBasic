@@ -285,6 +285,9 @@ function checkNumber(file, w, q) {
     if (typeof q[k] !== "string" || !q[k].trim()) err(file, `${w}.${k} は空でない文字列にする`);
     else checkMarkup(file, `${w}.${k}`, q[k]);
   }
+  // format は問題文の下にそのまま出る指示文（「整数で答えよ。」など）。英語の書式名を書かない
+  if (typeof q.format === "string" && !/[ぁ-んァ-ヶ一-龠]/.test(q.format))
+    err(file, `${w}.format は画面に出る指示文（例：「整数で答えよ。」）にする`);
   if (!Array.isArray(q.steps) || !q.steps.length) err(file, `${w}.steps に途中式を1行ずつ書く（ヒントと解説に使う）`);
   else
     q.steps.forEach((t, i) =>
