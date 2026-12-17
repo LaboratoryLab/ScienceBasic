@@ -288,7 +288,7 @@ export default {
       const key = st.show === "all" ? "urea" : st.show;
       const s = SUBSTANCES[key];
       if (!s.filtered) {
-        text(ctx, `${s.label}は分子が大きく、ろ過されない。`, x0, y0 + 30, { size: 13 });
+        text(ctx, `${s.label}は大きすぎて、ろ過されない。`, x0, y0 + 30, { size: 13 });
       } else {
         const inPrimary = primaryL * s.primary; // g（L × mg/mL ＝ g）
         const inUrine = st.urine * s.urine;

@@ -131,7 +131,7 @@ function makeCtx(canvasW = 720) {
       const left = al === "center" ? x - w / 2 : al === "right" || al === "end" ? x - w : x;
       if (left < -2 || left + w > canvasW + 2) overflow.add(`「${String(s).slice(0, 24)}」(x=${Math.round(x)}, 推定幅${Math.round(w)})`);
     },
-    measureText: (s) => ({ width: String(s).length * 12 }),
+    measureText: (s) => ({ width: estimateWidth(s, Number((/(\d+(?:\.\d+)?)px/.exec(target.font || "") || [])[1] || 10)) }),
     createLinearGradient: () => ({ addColorStop() {} }),
     createRadialGradient: () => ({ addColorStop() {} }),
     getLineDash: () => [],

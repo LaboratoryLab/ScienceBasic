@@ -431,7 +431,7 @@ export default {
               ? "0.1 未満（モデル）"
               : `約 ${v < 1 ? v.toFixed(1) : v.toFixed(0)}（モデル）`;
       text(ctx, `感染から ${d} 日目`, x0, 60, { size: 15, bold: true });
-      text(ctx, `ウイルス量：${vs}`, x0, 88, { size: 13 });
+      text(ctx, `ウイルス量：${vs}`, x0, 88, { size: 12 });
       rows.forEach(([name, pos, col], i) => {
         const on = pos(d, v);
         text(ctx, `${name}：${on ? "陽性" : "陰性"}`, x0, 124 + i * 28, { size: 15, bold: true, color: on ? col : COLORS.muted });

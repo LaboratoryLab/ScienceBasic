@@ -212,7 +212,52 @@ export function text(ctx, s, x, y, { size = 13, color = COLORS.ink, align = "lef
   ctx.fillStyle = color;
   ctx.textAlign = align;
   ctx.textBaseline = base;
+  // 図の端からはみ出す文字は、端に寄せるか（中央・右寄せ）、折り返す（左寄せ）
+  const t = ctx.getTransform ? ctx.getTransform() : null;
+  if (t && ctx.canvas && !t.b && !t.c && t.a > 0) {
+    const right = (ctx.canvas.width - t.e) / t.a - 6;
+    const left = -t.e / t.a + 4;
+    const m = ctx.measureText(s).width;
+    const L = align === "center" ? x - m / 2 : align === "right" || align === "end" ? x - m : x;
+    if (L + m > right || L < left) {
+      if (align === "left" && L >= left && right - x >= 80 && m > right - x) {
+        const lh = Math.round(Math.max(size, MIN_TEXT) * 1.4);
+        wrapLines(ctx, s, right - x, { size, bold }).forEach((part, i) => {
+          ctx.textAlign = "left";
+          ctx.fillText(part, x, y + i * lh);
+        });
+        return;
+      }
+      const nl = Math.max(left, Math.min(L, right - m));
+      ctx.textAlign = "left";
+      ctx.fillText(s, nl, y);
+      return;
+    }
+  }
   ctx.fillText(s, x, y);
+}
+
+// 文字列を幅 maxW に収まるように折り返す（日本語は1文字ずつ。句読点や閉じかっこは行頭に来ないようにする）
+const NO_LINE_START = "、。，．）」』】・ー：；！？%";
+export function wrapLines(ctx, s, maxW, { size = 13, bold = false } = {}) {
+  ctx.font = `${bold ? "700 " : ""}${Math.max(size, MIN_TEXT)}px ${FONT}`;
+  const out = [];
+  let line = "";
+  for (const ch of String(s)) {
+    if (line && ctx.measureText(line + ch).width > maxW) {
+      if (!NO_LINE_START.includes(ch)) {
+        out.push(line);
+        line = ch === "　" || ch === " " ? "" : ch;
+      } else if ([...line].length > 1) {
+        // 句読点を行頭にしないため、前の1文字といっしょに次の行へ送る
+        const cs = [...line];
+        out.push(cs.slice(0, -1).join(""));
+        line = cs[cs.length - 1] + ch;
+      } else line += ch;
+    } else line += ch;
+  }
+  if (line) out.push(line);
+  return out;
 }
 
 export function arrow(ctx, x1, y1, x2, y2, { color = COLORS.ink, width = 2, head = 8 } = {}) {

@@ -111,7 +111,7 @@ export default {
       ],
       onChange: (v) => ((st.given = v), (st.step = 0), draw()),
     });
-    const mutSel = select(ui, { label: "塩基の変化", value: "none", options: [], onChange: (v) => ((st.mut = v), draw()) });
+    const mutSel = select(ui, { label: "塩基の変化", value: "none", options: [], onChange: (v) => ((st.mut = v), (st.step = 0), draw()) });
     function fillMuts() {
       mutSel.innerHTML = "";
       const opts = [

@@ -308,7 +308,7 @@ export default {
         }
         text(ctx, "○ 問題の表の値（血清の濃度 2）", rx, 290, { size: 12, color: COLORS.muted });
         text(ctx, "● いまの条件", rx, 310, { size: 12, color: COLORS.purple });
-        text(ctx, "線：いまの血清の濃度のときの位置", rx, 330, { size: 12, color: COLORS.purple });
+        text(ctx, "線：いまの濃度のときの位置", rx, 330, { size: 12, color: COLORS.purple });
       } else {
         const lines = [
           "沈降線の位置",

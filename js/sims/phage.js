@@ -127,7 +127,7 @@ export default {
       options: Object.entries(RESULT).map(([value, o]) => ({ value, label: o.label })),
       onChange: (v) => {
         st.label = v;
-        st.t = 0;
+        go(0);
       },
     });
     const prev = button(ui, "← 前へ", () => go(st.step - 1));

@@ -132,7 +132,7 @@ export default {
         { value: "AU", label: "A と U" },
         { value: "GC", label: "G と C" },
       ],
-      onChange: (v) => ((st.ratio.known = v), relabel(), draw()),
+      onChange: (v) => ((st.ratio.known = v), (st.step = 0), relabel(), draw()),
     });
     const sl = {};
     for (const b of ["A", "U", "G", "C"])

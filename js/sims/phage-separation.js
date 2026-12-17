@@ -19,7 +19,7 @@ export default {
     select(ui, {
       label: "標識",
       options: Object.entries(RESULT).map(([value, o]) => ({ value, label: o.label })),
-      onChange: (v) => (st.label = v),
+      onChange: (v) => ((st.label = v), (st.time = 0)),
     });
     select(ui, {
       label: "撹拌",

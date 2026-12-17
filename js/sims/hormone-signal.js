@@ -1,5 +1,5 @@
 // 内分泌系のしくみ：神経系との速さ・続く時間の比較、標的細胞と受容体、内分泌腺と外分泌腺、視床下部と脳下垂体
-import { createCanvas, controls, select, button, note, loop, text, roundRect, arrow, clamp, COLORS } from "./lib.js";
+import { createCanvas, controls, select, button, note, loop, text, wrapLines, roundRect, arrow, clamp, COLORS } from "./lib.js";
 
 // 時間軸は log10（秒）。-2（0.01秒）〜 4.4（約7時間）
 const LMIN = -2,
@@ -382,8 +382,9 @@ export default {
       panel(380, 40, 366, 120, "#ffffff", COLORS.orange);
       text(ctx, hsel.name, 396, 68, { size: 15, bold: true, color: COLORS.orange });
       text(ctx, `分泌する内分泌腺：${GLANDS[hsel.g].name}`, 396, 96, { size: 12 });
-      text(ctx, `はたらき：${hsel.fn}`, 396, 120, { size: 12 });
-      if (hsel.note) text(ctx, hsel.note, 396, 144, { size: 12, color: COLORS.purple });
+      const fnLines = wrapLines(ctx, `はたらき：${hsel.fn}`, 340, { size: 12 });
+      fnLines.forEach((l, i) => text(ctx, l, 396, 120 + i * 17, { size: 12 }));
+      if (hsel.note) text(ctx, hsel.note, 396, 144 + (fnLines.length - 1) * 17, { size: 12, color: COLORS.purple });
       // 内分泌腺と外分泌腺
       text(ctx, "内分泌腺と外分泌腺のちがい", 380, 192, { size: 13, bold: true });
       // 内分泌腺

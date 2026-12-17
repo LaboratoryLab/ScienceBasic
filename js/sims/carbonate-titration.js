@@ -132,7 +132,7 @@ export default {
       label: "指示薬",
       value: st.ind,
       options: Object.entries(INDICATORS).map(([value, o]) => ({ value, label: o.label })),
-      onChange: (v) => (st.ind = v),
+      onChange: (v) => ((st.ind = v), restart()),
     });
     const vol = slider(ui, {
       label: "滴下した塩酸",

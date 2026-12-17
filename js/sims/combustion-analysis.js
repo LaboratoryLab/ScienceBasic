@@ -81,7 +81,7 @@ export default {
         { value: "ok", label: "塩化カルシウム管 → ソーダ石灰管" },
         { value: "rev", label: "ソーダ石灰管 → 塩化カルシウム管（逆）" },
       ],
-      onChange: (v) => (st.rev = v === "rev"),
+      onChange: (v) => ((st.rev = v === "rev"), (st.step = 1)),
     });
     const ui2 = controls(root);
     button(ui2, "← 前へ", () => (st.step = Math.max(1, st.step - 1)));

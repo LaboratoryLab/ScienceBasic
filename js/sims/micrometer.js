@@ -410,8 +410,7 @@ export default {
             color: COLORS.orange,
           });
         }
-        if (!hits.length && settled)
-          text(ctx, "ステージを動かして重なる所を探そう", x + 10, 134, { size: 12, color: COLORS.muted });
+        if (!hits.length && settled) text(ctx, "ステージを動かして重なる所を探そう", x + 10, 134, { size: 12, color: COLORS.muted });
         if (st.show) {
           const c = coincidences(per);
           const last = c[c.length - 1];

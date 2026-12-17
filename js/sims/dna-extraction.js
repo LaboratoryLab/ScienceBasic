@@ -1,5 +1,5 @@
 // DNAの抽出を1段階ずつ再現する。材料（核をもつ細胞があるか）と、最後に注ぐ液（エタノールか水か）を変えて比べられる
-import { createCanvas, controls, select, button, note, loop, text, clamp, ease, lerp, rng, COLORS } from "./lib.js";
+import { createCanvas, controls, select, button, note, loop, text, wrapLines, clamp, ease, lerp, rng, COLORS } from "./lib.js";
 
 // 材料。cell：細胞の描き方、dna：DNAを取り出せるか、color：すりつぶした液の色
 const MATERIALS = {
@@ -72,9 +72,11 @@ const STEPS = [
     title: "③ 抽出液を加えて混ぜる",
     lines: [
       "抽出液＝中性洗剤＋食塩水。",
-      "洗剤：細胞膜や核膜（脂質でできている）を壊す。",
-      "食塩：DNAを溶け出しやすくする",
-      "（DNAに結合したタンパク質を離れやすくする）。",
+      "洗剤：細胞膜や核膜を壊す。",
+      "　（膜は脂質でできている）",
+      "食塩：DNAを溶け出しやすくする。",
+      "　（DNAに結合したタンパク質を",
+      "　　離れやすくする）",
     ],
   },
   {
@@ -107,7 +109,7 @@ export default {
       label: "材料",
       value: st.mat,
       options: Object.entries(MATERIALS).map(([value, m]) => ({ value, label: m.label })),
-      onChange: (v) => ((st.mat = v), (st.t = 0)),
+      onChange: (v) => ((st.mat = v), go(0)),
     });
     select(ui, {
       label: "⑤で注ぐ液",
@@ -116,7 +118,7 @@ export default {
         { value: "ethanol", label: "冷やしたエタノール" },
         { value: "water", label: "冷やした水（比較）" },
       ],
-      onChange: (v) => ((st.liquid = v), (st.t = 0)),
+      onChange: (v) => ((st.liquid = v), go(0)),
     });
     const r = rng(42);
     const debris = Array.from({ length: 70 }, () => ({ a: r() * Math.PI * 2, d: r(), s: 0.5 + r() }));
@@ -220,13 +222,15 @@ export default {
       else if (st.step === 4 && !m.dna) lines = [...s.lines.slice(0, 2), "材料にDNAがほとんどないので、", "白い繊維状の物質は現れない。"];
       else if (st.step === 5 && !m.dna) lines = ["材料にDNAがほとんどないので、", "巻き取れる物質が出てこない。"];
       else if (st.step === 5 && water) lines = ["水を注いだときは、巻き取れる", "物質が出てこない。"];
-      lines.forEach((l, i) =>
-        text(ctx, l, 462, 76 + i * 24, {
-          size: 13,
-          bold: st.step === 0 && i === lines.length - 1,
-          color: st.step === 0 && i === lines.length - 1 ? (m.dna ? COLORS.green : COLORS.red) : COLORS.ink,
-        }),
-      );
+      let ly = 76;
+      lines.forEach((l, i) => {
+        const last = st.step === 0 && i === lines.length - 1;
+        for (const part of wrapLines(ctx, l, W - 462 - 12, { size: 13, bold: last })) {
+          text(ctx, part, 462, ly, { size: 13, bold: last, color: last ? (m.dna ? COLORS.green : COLORS.red) : COLORS.ink });
+          ly += 22;
+        }
+        ly += 2;
+      });
       text(ctx, `${st.step + 1} / ${STEPS.length}`, 700, H - 14, { size: 12, align: "right", color: COLORS.muted });
 
       if (st.step === 0 && st.mat !== "broccoli") {

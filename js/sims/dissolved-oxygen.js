@@ -1,5 +1,5 @@
 // 溶存酸素の定量：O₂ を MnO(OH)₂ に固定し、I₂ に変えて、チオ硫酸ナトリウムで滴定する
-import { createCanvas, controls, slider, select, button, note, loop, text, roundRect, arrow, COLORS, clamp } from "./lib.js";
+import { createCanvas, controls, slider, select, button, note, loop, text, wrapLines, roundRect, arrow, COLORS, clamp } from "./lib.js";
 
 const TIP = 0.3; // ビュレット先端の泡の体積（mL、説明用）
 const WET = 0.95; // 共洗いしないとき、ビュレットの中の水でうすまる割合（説明用）
@@ -273,8 +273,12 @@ export default {
     let y = 0;
     let lx = 250;
     const line = (s, o = {}) => {
-      text(ctx, s, lx, y, { size: 13, ...o });
-      y += 24;
+      const oo = { size: 13, ...o };
+      for (const part of wrapLines(ctx, s, W - lx - 12, oo)) {
+        text(ctx, part, lx, y, oo);
+        y += oo.size + 6;
+      }
+      y += 24 - oo.size - 6;
     };
     // O₂ → MnO(OH)₂ → I₂ → S₂O₃²⁻ の量の関係
     function chain(nO = null) {

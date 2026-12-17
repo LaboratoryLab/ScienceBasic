@@ -149,7 +149,6 @@ const SETS = {
 export const PRESETS = Object.keys(SETS);
 
 // 文字幅の見積もり（全角は文字の大きさ、半角はその0.6倍）。環境によらず同じ位置で折り返す
-const est = (s, size) => [...s].reduce((w, c) => w + (c.charCodeAt(0) > 255 ? size : size * 0.6), 0);
 
 export default {
   mount(root, { preset } = {}) {
@@ -181,7 +180,7 @@ export default {
       let line = "";
       let yy = y;
       for (const ch of s) {
-        if (est(line + ch, o.size) > width && !"。、）」".includes(ch)) {
+        if (ctx.measureText(line + ch).width > width && !"。、）」".includes(ch)) {
           text(ctx, line, x, yy, o);
           line = ch;
           yy += lh;

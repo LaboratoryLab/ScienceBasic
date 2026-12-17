@@ -481,7 +481,7 @@ export default {
         text(ctx, v ? "○" : "×", x + 124, 112 + i * 24, { size: 14, bold: true, color: v ? COLORS.green : COLORS.red });
       });
       text(ctx, `大きさ：およそ ${o.size} μm`, x, 270, { size: 13 });
-      text(ctx, "図の大きさの比は実際と異なる", x, 290, { size: 12, color: COLORS.muted });
+      text(ctx, "図の大きさの比は実際と違う", x, 290, { size: 12, color: COLORS.muted });
     }
 
     // ---------- ③ 大きさくらべ ----------

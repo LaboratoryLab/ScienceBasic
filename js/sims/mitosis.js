@@ -73,7 +73,7 @@ const PROCS = {
     tag: "問題演習の条件",
     plant: "ニンニク",
     ops: ["操作イ", "操作エ", "操作ア", "操作ウ"],
-    fix: "酢酸とエタノールを1：3で混ぜた液に浸す",
+    fix: "酢酸・エタノール（1：3）の液に浸す",
     fixShort: "酢酸：エタノール＝1：3",
     mac: "約60℃の希塩酸に数分間浸し、水で洗う",
     macShort: "希塩酸（約60℃）",
@@ -309,7 +309,7 @@ export default {
           label: "材料と薬品",
           value: st.proc,
           options: Object.entries(PROCS).map(([value, p]) => ({ value, label: p.label })),
-          onChange: (v) => (st.proc = v),
+          onChange: (v) => ((st.proc = v), go(0)),
         });
         const back = button(c, "← 前へ", () => go(st.step - 1));
         const fwd = button(c, "次へ →", () => go(st.step + 1), false);

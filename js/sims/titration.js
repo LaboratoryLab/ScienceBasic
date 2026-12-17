@@ -323,7 +323,7 @@ export default {
       label: "指示薬",
       value: st.ind,
       options: Object.entries(INDICATORS).map(([value, i]) => ({ value, label: i.label })),
-      onChange: (v) => (st.ind = v),
+      onChange: (v) => ((st.ind = v), reset()),
     });
     const findSel = select(ui2, {
       label: "求めるもの",
