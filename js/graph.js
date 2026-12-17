@@ -320,16 +320,10 @@ function drawMarks(marks, c) {
 
 // ---------- 画面に置く ----------
 
-// 配置の試作（ゆうさんに見比べてもらう2案）。URL の ?layout=a / ?layout=b で切り替える。
-//   ""  …… 今の形（グラフを縦に並べ、説明と前へ・次へはグラフの上）
-//   "a" …… グラフを横に並べ、下に操作パネル（説明と前へ・次へ）。スマホの幅では横にめくる
-//   "b" …… グラフを小さくして左に縦並び、右に操作パネル。スマホの幅では操作パネルを画面の下に固定
-export function graphLayout() {
-  const m = /[?&]layout=([ab])\b/.exec(typeof location !== "undefined" ? location.search : "");
-  return m ? m[1] : "";
-}
-
-const WIDE = 560; // 本体（.gb-body）がこれより広いとき、、A は横並び・B は左右に分ける
+// 配置（2026-12-17 ゆうさんが選んだ案A）：グラフは横に並べ、説明と「前へ・次へ」はその下。
+//   広い画面では 2〜3枚を1行に（4枚以上は2列）、高さは箱が画面（大きく表示では枠）に収まるように決める。
+//   狭い画面（スマホ）では1枚ずつ横にめくる形にし、強調のあるグラフまで自動でめくる。
+const WIDE = 560; // 箱の本体（.gb-body）がこれより広いときに横に並べる
 const GAP = 8;
 
 // グラフの上下の余白（題名・凡例・目盛り）の高さ
@@ -340,7 +334,7 @@ function overheadOf(g, cw, left) {
 
 // 置き場所 el に、グラフ（1枚以上）を幅に合わせて描く。幅が変わったら描き直す。
 //   specs …… id → グラフのデータ
-//   ids   …… 並べるグラフの id。2〜3枚は軸をそろえて縦に、4枚以上は2列に並べる（配置案A・Bは上の説明のとおり）
+//   ids   …… 並べるグラフの id（並べ方は上の説明のとおり。選択肢の小さなグラフ mini は1枚ずつ）
 //   marks …… 強調する印（{ graph: id, ... }。graph を省くと最初のグラフ）
 // 戻り値は止めるための関数
 export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
@@ -351,16 +345,15 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
     const w = el.clientWidth;
     if (!w) return;
     const box = mini ? null : el.closest(".graph-box");
-    const lay = box ? box.dataset.layout || "" : "";
     const full = !!box && box.classList.contains("full");
     const n = list.length;
     const body = box && box.querySelector(".gb-body");
     const wide = !!body && body.clientWidth >= WIDE;
 
-    // 並べ方：cols 列、swipe は横にめくる1行
-    let cols = n >= 4 ? 2 : 1;
+    // 並べ方：cols 列。swipe は横にめくる1行
+    let cols = 1;
     let swipe = false;
-    if (lay === "a" && n >= 2) {
+    if (box && n >= 2) {
       if (wide) cols = n >= 4 ? 2 : Math.min(n, 3);
       else swipe = true;
     }
@@ -369,29 +362,22 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
     el.classList.toggle("grid2", !swipe && cols === 2);
     el.classList.toggle("grid3", !swipe && cols === 3);
     el.classList.toggle("swipe", swipe);
-    // 縦に並べるグラフは左の余白（＝縦軸の位置）をそろえる
-    const left = !swipe && cols === 1 && n > 1 ? Math.max(...list.map((g) => leftNeed(g, mini))) : null;
+    // 縦に並ぶグラフ（2列の上下）は左の余白（＝縦軸の位置）をそろえる
+    const left = !swipe && cols === 2 && n > 2 ? Math.max(...list.map((g) => leftNeed(g, mini))) : null;
 
     let opts = {};
-    if (full && !lay) {
-      // 今の形の「大きく表示」
-      opts.maxPlot = Math.max(200, Math.round((window.innerHeight - 230) / rows) - 125);
-    } else if (lay && (full || wide || lay === "b")) {
-      // 配置案A・B：箱が画面（大きく表示では画面いっぱいの枠）の高さに収まるよう、描画域の高さを決める
+    if (box && (full || wide)) {
+      // 箱が画面（大きく表示では画面いっぱいの枠）の高さに収まるよう、描画域の高さを決める
       const header = document.querySelector(".app-header");
       const viewH = full ? box.clientHeight : window.innerHeight - (header ? header.offsetHeight : 0) - 16;
       const head = box.querySelector(".graph-head");
       const panel = box.querySelector(".gb-side");
-      const panelBelow = panel && !(lay === "b" && wide);
-      const other = (head ? head.offsetHeight + 4 : 0) + 30 + (panelBelow && !(lay === "b" && !full) ? panel.offsetHeight + 8 : 0);
+      const other = (head ? head.offsetHeight + 4 : 0) + 30 + (panel ? panel.offsetHeight + 8 : 0);
       const per = (viewH - other - GAP * (rows - 1)) / rows;
       const over = Math.max(...list.map((g) => overheadOf(g, cw, left)));
       const pw = cw - (left ?? 40) - 16;
       const cap = Math.round(pw * (full ? 0.7 : 0.6));
-      let plot = Math.round(per - over);
-      // スマホの B（大きく表示でないとき）は、グラフを小さめにして縦に並べる
-      if (lay === "b" && !wide && !full) plot = Math.round(pw * 0.42);
-      opts.plot = Math.max(80, Math.min(cap, plot));
+      opts.plot = Math.max(80, Math.min(cap, Math.round(per - over)));
     }
     el.innerHTML = list
       .map((g, i) => `<div class="graph-cell">${graphSvg(g, cw, { marks: marksOf(i), left, mini, ...opts })}</div>`)
@@ -455,12 +441,10 @@ export function zoomButton(box) {
   return zoom;
 }
 
-// 箱の形：見出し → 本体（グラフの列 .gb-main と操作パネルの列 .gb-side）
+// 箱の形：見出し → 本体（グラフ .gb-main、その下に説明と操作 .gb-side）
 function makeBox(cls, title) {
-  const lay = graphLayout();
   const box = document.createElement("div");
-  box.className = `graph-box ${cls}${lay ? ` layout-${lay}` : ""}`;
-  box.dataset.layout = lay;
+  box.className = `graph-box ${cls}`;
   box.innerHTML = `
     <div class="graph-head">${title ? `<span class="graph-title">${escapeHtml(title)}</span>` : "<span></span>"}</div>
     <div class="gb-body"><div class="gb-main"></div><div class="gb-side"></div></div>`;
@@ -498,9 +482,9 @@ export function mountWalkthrough(el, specs, steps, { title = "グラフで確か
     box.querySelector('[data-wt="next"]').disabled = i === steps.length - 1;
     stop = mountGraphs(box.querySelector(".wt-graphs"), specs, graphsOf(i), st.marks || []);
   };
-  // 配置案A では、ボタンを押したら箱全体（グラフと説明）が画面に入るように少しだけ動かす
+  // ボタンを押したら、箱全体（グラフと説明）が画面に入るように少しだけ動かす
   const reveal = () => {
-    if (box.dataset.layout !== "a" || box.classList.contains("full")) return;
+    if (box.classList.contains("full")) return;
     const header = document.querySelector(".app-header");
     box.style.scrollMarginTop = `${(header ? header.offsetHeight : 0) + 8}px`;
     box.scrollIntoView({ block: "nearest" });
@@ -520,10 +504,8 @@ export function mountWalkthrough(el, specs, steps, { title = "グラフで確か
 }
 
 // 図（グラフ1枚以上）を「⤢ 大きく表示」つきの箱に入れて置く。
-//   side …… 配置案B で右の列に移す要素（リード文など）。ほかの配置では動かさない
-export function mountFigure(el, specs, ids, { caption = "", side = [] } = {}) {
+export function mountFigure(el, specs, ids, { caption = "" } = {}) {
   const box = makeBox("figure", caption);
-  if (box.dataset.layout === "b") side.forEach((node) => box.querySelector(".gb-side").appendChild(node));
   box.querySelector(".gb-main").innerHTML = `<div class="fig-graphs"></div>`;
   el.appendChild(box);
   return mountGraphs(box.querySelector(".fig-graphs"), specs, ids);
