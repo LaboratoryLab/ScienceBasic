@@ -13,7 +13,7 @@ paths:
 - 1問1ファイル、`data/bio-jissen/<id>.json`。一覧は `index.json` の `files` の順。id は①②の問題とも重複させない（記録が混ざる）。
 - ファイル直下が③実践解説（`#jk-<id>`、記録 `lesson:<id>`）、`practice` が④実践演習の類題（`#je-<id>`、記録 `<id>`）。③と④は1対1。
 - 必須：`id` `title` `unit` `skills` `experiment` `source` `difficulty` `graphs` `leadGraphs` `guide` `lead` `questions` `commentary` `practice`。`simulations` `daimon` `parent` `media` は書かない。
-- `skills` は読み取りの型の番号（`js/subjects.js` の `jissen.skills`）。1問に複数書いてよい。
+- `skills` は読み取りの型の番号（`js/subjects.js` の `jissen.skills`）。1問に複数書いてよい。番号は作問・集計用で、画面には型の名前だけを出す（「型1」などの番号は画面にも問題文・解説にも出さない。validate が見つける）。
 - `practice` に書けるのは `title` `experiment` `graphs` `leadGraphs` `lead` `questions` `commentary` `points`。`guide` は③だけ。
 
 ## グラフ（graphs）

@@ -456,6 +456,12 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
     const p = readJson(join(DIR, f), file);
     if (!p) continue;
     jissenTotal++;
+    // 型の番号は作問・集計用。画面に出る文（問題文・解説・ガイドなど）に「型1」などを書かない
+    {
+      const { skills: _skills, ...shown } = p;
+      if (/型\s*[0-9０-９]/.test(JSON.stringify(shown)))
+        err(file, "画面に出る文に「型1」などの型の番号を書かない（番号は skills だけに書く）");
+    }
     if (str(file, p, "id")) {
       if (`${p.id}.json` !== f) err(file, `id "${p.id}" とファイル名が一致しない（${p.id}.json にする）`);
       if (!/^[a-z0-9-]+$/.test(p.id)) err(file, "id は半角英小文字・数字・ハイフンだけにする");

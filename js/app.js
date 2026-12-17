@@ -84,8 +84,14 @@ async function loadJissen(s = subject) {
   jissenCache[s.key] = (await Promise.all(index.files.map((f) => fetchJson(`${s.jissen.dir}/${f}`)))).map(splitVersions);
   return jissenCache[s.key];
 }
-const skillName = (n) => ((subject.jissen && subject.jissen.skills.find((x) => x.no === n)) || { name: `型${n}` }).name;
-const skillBadges = (p) => (p.skills || []).map((n) => `<span class="badge skill">型${n}：${escapeHtml(skillName(n))}</span>`).join("");
+// 型は作問・集計用の番号。画面には番号を出さず、読み取りの名前だけを出す
+const skillName = (n) => ((subject.jissen && subject.jissen.skills.find((x) => x.no === n)) || { name: "" }).name;
+const skillBadges = (p) =>
+  (p.skills || [])
+    .map(skillName)
+    .filter(Boolean)
+    .map((name) => `<span class="badge skill">${escapeHtml(name)}</span>`)
+    .join("");
 // グラフの id → データ
 const specsOf = (p) => Object.fromEntries((p.graphs || []).map((g) => [g.id, g]));
 // 選択肢のグラフ（base に各選択肢の系列を足したもの）
@@ -950,7 +956,7 @@ async function renderJissenList(kind, params = {}) {
       ${skills
         .map(
           (sk) =>
-            `<button class="chip" data-skill="${sk.no}" aria-pressed="${cur === sk.no}">型${sk.no}：${escapeHtml(sk.name)}（${
+            `<button class="chip" data-skill="${sk.no}" aria-pressed="${cur === sk.no}">${escapeHtml(sk.name)}（${
               list.filter((p) => (p.skills || []).includes(sk.no)).length
             }）</button>`,
         )
