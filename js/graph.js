@@ -383,7 +383,7 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
       const head = box.querySelector(".graph-head");
       const panel = box.querySelector(".gb-side");
       const panelBelow = panel && !(lay === "b" && wide);
-      const other = (head ? head.offsetHeight + 4 : 0) + 22 + (panelBelow && !(lay === "b" && !full) ? panel.offsetHeight + 8 : 0);
+      const other = (head ? head.offsetHeight + 4 : 0) + 30 + (panelBelow && !(lay === "b" && !full) ? panel.offsetHeight + 8 : 0);
       const per = (viewH - other - GAP * (rows - 1)) / rows;
       const over = Math.max(...list.map((g) => overheadOf(g, cw, left)));
       const pw = cw - (left ?? 40) - 16;
@@ -498,13 +498,22 @@ export function mountWalkthrough(el, specs, steps, { title = "グラフで確か
     box.querySelector('[data-wt="next"]').disabled = i === steps.length - 1;
     stop = mountGraphs(box.querySelector(".wt-graphs"), specs, graphsOf(i), st.marks || []);
   };
+  // 配置案A では、ボタンを押したら箱全体（グラフと説明）が画面に入るように少しだけ動かす
+  const reveal = () => {
+    if (box.dataset.layout !== "a" || box.classList.contains("full")) return;
+    const header = document.querySelector(".app-header");
+    box.style.scrollMarginTop = `${(header ? header.offsetHeight : 0) + 8}px`;
+    box.scrollIntoView({ block: "nearest" });
+  };
   box.querySelector('[data-wt="prev"]').addEventListener("click", () => {
     if (i > 0) i--;
     show();
+    reveal();
   });
   box.querySelector('[data-wt="next"]').addEventListener("click", () => {
     if (i < steps.length - 1) i++;
     show();
+    reveal();
   });
   show();
   return () => stop();
