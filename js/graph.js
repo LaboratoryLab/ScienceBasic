@@ -1,0 +1,430 @@
+// 実践解説・実践演習（③④）のグラフを SVG で描く。
+// グラフはデータ（問題の JSON の graphs）から、置き場所の実際の幅に合わせて描き直す（文字を12px以上に保つため）。
+//   kind   "line"（折れ線）・"scatter"（散布図）・"bar"（棒グラフ）・"hist"（度数分布・ヒストグラム）
+//   x, y   { label, min, max, step, minor }。bar の x は { label, categories: [...] }
+//   series [{ name, points: [[x, y], ...] }]（bar・hist は values: [...]）。style（solid / dashed / dotted）、marker（circle / square / triangle / none）、ref: true（灰色の参考線）
+// 段階的な解説（walkthrough）の各段階は、marks で強調するところを指定する（drawMarks を参照）。
+import { escapeHtml, inline } from "./text.js";
+
+const INK = "#1f2a24";
+const MUTED = "#5d6b63";
+const GRID = "#d9e3dd";
+const GRID_MINOR = "#ecf1ee";
+const AXIS = "#7d8a83";
+const HL = "#d0473a";
+const BAND = "rgba(224, 138, 30, 0.16)";
+const REF = "#9aa59f";
+const PALETTE = ["#2f6fb3", "#e08a1e", "#2f7d5b", "#7b4bb3"];
+const MARKERS = ["circle", "square", "triangle", "diamond"];
+const DASHES = { solid: "", dashed: "7 5", dotted: "2 4" };
+const FS = 13; // 目盛り・ラベルの文字の大きさ（px）
+const FS_SMALL = 12;
+
+// 文字の幅の見積もり（全角は1文字ぶん、半角は0.6文字ぶん）
+export function textWidth(s, fs = FS) {
+  let w = 0;
+  for (const ch of String(s)) w += /[\x20-\x7e]/.test(ch) ? 0.6 : 1;
+  return w * fs;
+}
+
+const fmt = (v) => {
+  const r = Math.round(v * 1000) / 1000;
+  return String(r);
+};
+
+function ticks(ax) {
+  if (ax.categories) return [];
+  const out = [];
+  const n = Math.round((ax.max - ax.min) / ax.step);
+  for (let i = 0; i <= n; i++) out.push(ax.min + i * ax.step);
+  return out;
+}
+
+function minorTicks(ax) {
+  if (!ax.minor || ax.categories) return [];
+  const out = [];
+  const n = Math.round((ax.max - ax.min) / ax.minor);
+  for (let i = 0; i <= n; i++) out.push(ax.min + i * ax.minor);
+  return out;
+}
+
+// 縦軸の目盛りの文字に要る幅（複数のグラフを縦に並べるとき、左の余白をそろえるのに使う）
+export function leftNeed(g, mini = false) {
+  if (mini) return 14;
+  const w = Math.max(...ticks(g.y).map((t) => textWidth(fmt(t), FS)), 0);
+  return Math.ceil(w) + 12;
+}
+
+// 系列の見た目（色・線・印）。参考線（ref）は灰色の破線
+function seriesStyle(g, s, i) {
+  const k = g.series.filter((x) => !x.ref).indexOf(s);
+  return {
+    color: s.ref ? REF : s.color || PALETTE[k % PALETTE.length],
+    dash: DASHES[s.style || (s.ref ? "dashed" : k % 2 ? "dashed" : "solid")] ?? "",
+    marker: s.marker || (s.ref ? "none" : MARKERS[k % MARKERS.length]),
+    i,
+  };
+}
+
+function markerSvg(type, x, y, color, r = 4.2) {
+  if (type === "none") return "";
+  if (type === "square")
+    return `<rect x="${x - r}" y="${y - r}" width="${2 * r}" height="${2 * r}" fill="#fff" stroke="${color}" stroke-width="2"/>`;
+  if (type === "triangle")
+    return `<path d="M${x} ${y - r * 1.15}L${x + r * 1.1} ${y + r * 0.8}L${x - r * 1.1} ${y + r * 0.8}Z" fill="${color}"/>`;
+  if (type === "diamond")
+    return `<path d="M${x} ${y - r * 1.2}L${x + r} ${y}L${x} ${y + r * 1.2}L${x - r} ${y}Z" fill="#fff" stroke="${color}" stroke-width="2"/>`;
+  return `<circle cx="${x}" cy="${y}" r="${r}" fill="${color}"/>`;
+}
+
+const txt = (x, y, s, { fs = FS, anchor = "start", color = INK, weight = 400, halo = false } = {}) =>
+  `<text x="${x}" y="${y}" font-size="${fs}" text-anchor="${anchor}" fill="${color}" font-weight="${weight}"${
+    halo ? ` stroke="#fff" stroke-width="4" stroke-linejoin="round" paint-order="stroke"` : ""
+  }>${escapeHtml(s)}</text>`;
+
+// 系列 s の、横軸 x での値（折れ線の点のあいだは直線で結ぶ）
+export function valueAt(s, x) {
+  const pts = s.points || [];
+  for (let i = 0; i < pts.length; i++) {
+    if (pts[i][0] === x) return pts[i][1];
+    if (i > 0 && pts[i - 1][0] < x && x < pts[i][0]) {
+      const [x0, y0] = pts[i - 1];
+      const [x1, y1] = pts[i];
+      return y0 + ((y1 - y0) * (x - x0)) / (x1 - x0);
+    }
+  }
+  return undefined;
+}
+
+// グラフ g を幅 width（px）の SVG 文字列にする。
+//   marks …… 強調する印（段階的な解説）
+//   left  …… 左の余白（縦に並べたグラフの軸をそろえるとき）
+//   mini  …… 選択肢の小さなグラフ（目盛りの数字を省き、軸の名前だけ出す）
+export function graphSvg(g, width, { marks = [], left = null, mini = false } = {}) {
+  width = Math.max(150, Math.round(width));
+  const W = width;
+  const L = left ?? leftNeed(g, mini);
+  const R = mini ? 10 : 16;
+  const kind = g.kind || "line";
+  const visible = g.series;
+  // 上の部分：題名 → 縦軸の名前 → 凡例
+  let top = 6;
+  const head = [];
+  if (g.title && !mini) {
+    head.push(txt(4, top + FS + 1, g.title, { weight: 700 }));
+    top += FS + 10;
+  }
+  const yLabel = mini ? g.y.short || g.y.label : g.y.label;
+  if (yLabel) {
+    head.push(txt(Math.max(2, L - 8), top + FS_SMALL, yLabel, { fs: FS_SMALL, color: MUTED }));
+    top += FS_SMALL + 6;
+  }
+  // 凡例（名前のある系列だけ）。横に並べ、入りきらなければ折り返す
+  const legend = visible.filter((s) => s.name && !(mini && s.ref && !s.legend));
+  if (legend.length && !(mini && g.noLegend)) {
+    let x = L;
+    let rowY = top + 10;
+    const items = [];
+    legend.forEach((s) => {
+      const st = seriesStyle(g, s, g.series.indexOf(s));
+      const label = s.name;
+      const w = 30 + textWidth(label, FS_SMALL) + 14;
+      if (x + w > W - R && x > L) {
+        x = L;
+        rowY += FS_SMALL + 8;
+      }
+      const sample =
+        kind === "bar" || kind === "hist"
+          ? `<rect x="${x}" y="${rowY - 6}" width="22" height="11" fill="${st.color}" ${s.ref ? 'fill-opacity="0.35"' : ""}/>`
+          : `<line x1="${x}" y1="${rowY}" x2="${x + 24}" y2="${rowY}" stroke="${st.color}" stroke-width="2.2" stroke-dasharray="${st.dash}"/>${
+              kind === "scatter" || st.marker !== "none" ? markerSvg(st.marker, x + 12, rowY, st.color, 3.6) : ""
+            }`;
+      items.push(`<g data-series="${escapeHtml(s.name)}">${sample}${txt(x + 30, rowY + 4.5, label, { fs: FS_SMALL })}</g>`);
+      x += w;
+    });
+    head.push(...items);
+    top = rowY + 12;
+  }
+  const T = top + 6;
+  const xLabelH = g.x.label ? FS_SMALL + 6 : 0;
+  const tickH = mini ? 4 : FS + 8;
+  const plotH = mini ? Math.max(70, Math.round(width * 0.42)) : Math.max(120, Math.round((W - L - R) * 0.5));
+  const B = T + plotH;
+  const H = B + tickH + xLabelH + 8;
+  const PW = W - L - R;
+  const cats = g.x.categories;
+  const xs = (v) => L + ((v - g.x.min) / (g.x.max - g.x.min)) * PW;
+  const ys = (v) => B - ((v - g.y.min) / (g.y.max - g.y.min)) * plotH;
+  const catX = (i) => L + ((i + 0.5) / cats.length) * PW;
+
+  const body = [];
+  // 目盛りの線（細かい線 → 主な線）
+  if (!mini) {
+    for (const t of minorTicks(g.y)) body.push(`<line x1="${L}" y1="${ys(t)}" x2="${W - R}" y2="${ys(t)}" stroke="${GRID_MINOR}"/>`);
+    for (const t of minorTicks(g.x)) body.push(`<line x1="${xs(t)}" y1="${T}" x2="${xs(t)}" y2="${B}" stroke="${GRID_MINOR}"/>`);
+  }
+  for (const t of ticks(g.y)) {
+    body.push(`<line x1="${L}" y1="${ys(t)}" x2="${W - R}" y2="${ys(t)}" stroke="${GRID}"/>`);
+    if (!mini) body.push(txt(L - 6, ys(t) + 4.5, fmt(t), { anchor: "end", color: MUTED }));
+  }
+  if (!cats)
+    for (const t of ticks(g.x)) {
+      body.push(`<line x1="${xs(t)}" y1="${T}" x2="${xs(t)}" y2="${B}" stroke="${GRID}"/>`);
+      if (!mini) body.push(txt(xs(t), B + FS + 4, fmt(t), { anchor: "middle", color: MUTED }));
+    }
+  else if (!mini) cats.forEach((c, i) => body.push(txt(catX(i), B + FS + 4, c, { anchor: "middle", color: MUTED })));
+  // 軸
+  body.push(`<line x1="${L}" y1="${T}" x2="${L}" y2="${B}" stroke="${AXIS}" stroke-width="1.4"/>`);
+  body.push(`<line x1="${L}" y1="${B}" x2="${W - R}" y2="${B}" stroke="${AXIS}" stroke-width="1.4"/>`);
+  if (g.x.label) {
+    const xl = mini ? g.x.short || g.x.label : g.x.label;
+    body.push(txt(L + PW / 2, B + tickH + FS_SMALL + 2, xl, { fs: FS_SMALL, anchor: "middle", color: MUTED }));
+  }
+
+  // 強調する系列（marks の series）。指定があれば、ほかの系列を薄くする
+  const focus = marks.filter((m) => m.type === "series").map((m) => m.name);
+  const dim = (s) => focus.length && !focus.includes(s.name);
+
+  const bands = [];
+  const fore = [];
+  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore });
+
+  // 系列
+  const seriesSvg = [];
+  if (kind === "bar" || kind === "hist") {
+    const bars = g.series;
+    const n = bars.length;
+    bars.forEach((s, si) => {
+      const st = seriesStyle(g, s, si);
+      const op = dim(s) ? 0.25 : s.ref ? 0.35 : 1;
+      (s.values || []).forEach((v, i) => {
+        let x0;
+        let bw;
+        if (kind === "hist") {
+          const bwv = g.x.bin || g.x.step;
+          x0 = xs(g.x.min + i * bwv);
+          bw = xs(g.x.min + (i + 1) * bwv) - x0;
+          if (n > 1) {
+            bw /= n;
+            x0 += si * bw;
+          }
+        } else {
+          const slot = PW / cats.length;
+          const gw = slot * 0.7;
+          bw = gw / n;
+          x0 = L + i * slot + (slot - gw) / 2 + si * bw;
+        }
+        const y0 = ys(Math.max(g.y.min, Math.min(g.y.max, v)));
+        seriesSvg.push(
+          `<rect x="${x0 + 0.5}" y="${y0}" width="${Math.max(1, bw - 1)}" height="${B - y0}" fill="${st.color}" fill-opacity="${op}" stroke="${kind === "hist" ? "#fff" : "none"}"/>`,
+        );
+      });
+    });
+  } else {
+    g.series.forEach((s, si) => {
+      const st = seriesStyle(g, s, si);
+      const op = dim(s) ? 0.22 : 1;
+      const pts = s.points || [];
+      let part = "";
+      if (kind === "line" && pts.length > 1) {
+        const d = pts.map((p, k) => `${k ? "L" : "M"}${xs(p[0]).toFixed(1)} ${ys(p[1]).toFixed(1)}`).join("");
+        part += `<path d="${d}" fill="none" stroke="${st.color}" stroke-width="${s.ref ? 2 : 2.4}" stroke-dasharray="${st.dash}" stroke-linejoin="round"/>`;
+      }
+      const mk = kind === "scatter" && st.marker === "none" ? "circle" : st.marker;
+      if (mk !== "none") part += pts.map((p) => markerSvg(mk, xs(p[0]), ys(p[1]), st.color, mini ? 3.2 : 4.2)).join("");
+      seriesSvg.push(`<g opacity="${op}">${part}</g>`);
+    });
+  }
+  // 系列の名前を線の右端のそばに出す（label: true の系列だけ）
+  for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
+    const p = s.points[s.points.length - 1];
+    const st = seriesStyle(g, s, g.series.indexOf(s));
+    fore.push(txt(xs(p[0]) - 4, ys(p[1]) - 8, s.name, { fs: FS_SMALL, anchor: "end", color: st.color, halo: true, weight: 700 }));
+  }
+
+  const alt = g.alt || [g.title, g.y.label, g.x.label].filter(Boolean).join("、");
+  return `<svg class="graph-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${escapeHtml(alt)}" font-family='"Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif'>
+    <rect x="0" y="0" width="${W}" height="${H}" fill="#fff"/>
+    ${head.join("")}${bands.join("")}${body.join("")}${seriesSvg.join("")}${fore.join("")}
+  </svg>`;
+}
+
+// 段階的な解説で強調する印。
+//   { type: "series", name }                  その系列を強調し、ほかを薄くする
+//   { type: "vline", x, label } / { type: "hline", y, label }   縦・横の補助線
+//   { type: "point", series, x, y, label }      点を丸で囲み、両方の軸へ点線を引く（y を省くと系列の値）
+//   { type: "xband", from, to, label } / { type: "yband", from, to, label }   範囲をぬる
+//   { type: "line", from: [x, y], to: [x, y], label }   2点を結ぶ線（傾きなど）
+//   { type: "text", x, y, text }                文字
+//   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
+function drawMarks(marks, c) {
+  const { g, xs, ys, catX, L, R, T, B, W, bands, fore } = c;
+  const lab = (x, y, s, anchor = "start") => fore.push(txt(x, y, s, { fs: FS_SMALL, color: HL, weight: 700, anchor, halo: true }));
+  for (const m of marks) {
+    if (m.type === "vline") {
+      const x = g.x.categories ? catX(m.x) : xs(m.x);
+      fore.push(`<line x1="${x}" y1="${T}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
+      if (m.label) lab(x + 4, T + 12, m.label, x > W - 80 ? "end" : "start");
+    } else if (m.type === "hline") {
+      const y = ys(m.y);
+      fore.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
+      if (m.label) lab(W - R - 2, y - 5, m.label, "end");
+    } else if (m.type === "xband") {
+      const x0 = xs(m.from);
+      const x1 = xs(m.to);
+      bands.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="${BAND}"/>`);
+      if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
+    } else if (m.type === "yband") {
+      const y0 = ys(m.to);
+      const y1 = ys(m.from);
+      bands.push(`<rect x="${L}" y="${y0}" width="${W - R - L}" height="${y1 - y0}" fill="${BAND}"/>`);
+      if (m.label) lab(L + 6, y0 + 14, m.label);
+    } else if (m.type === "point") {
+      const s = g.series.find((x) => x.name === m.series);
+      const yv = m.y ?? (s ? valueAt(s, m.x) : undefined);
+      if (yv === undefined) continue;
+      const x = xs(m.x);
+      const y = ys(yv);
+      fore.push(`<line x1="${L}" y1="${y}" x2="${x}" y2="${y}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
+      fore.push(`<line x1="${x}" y1="${y}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
+      fore.push(`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HL}" stroke-width="2.2"/>`);
+      const text = m.label ?? fmt(yv);
+      const right = x < W - 70;
+      lab(right ? x + 11 : x - 11, y - 9, text, right ? "start" : "end");
+    } else if (m.type === "line") {
+      const [x0, y0] = m.from;
+      const [x1, y1] = m.to;
+      fore.push(`<line x1="${xs(x0)}" y1="${ys(y0)}" x2="${xs(x1)}" y2="${ys(y1)}" stroke="${HL}" stroke-width="2.2"/>`);
+      if (m.label) lab(xs(x1) + 6, ys(y1) - 6, m.label, xs(x1) > W - 80 ? "end" : "start");
+    } else if (m.type === "text") {
+      lab(xs(m.x), ys(m.y), m.text, m.anchor || "start");
+    } else if (m.type === "bar") {
+      let x0;
+      let x1;
+      if (g.kind === "hist") {
+        const bw = g.x.bin || g.x.step;
+        x0 = xs(g.x.min + m.index * bw);
+        x1 = xs(g.x.min + (m.index + 1) * bw);
+      } else {
+        const slot = (W - R - L) / g.x.categories.length;
+        x0 = L + m.index * slot + 2;
+        x1 = x0 + slot - 4;
+      }
+      fore.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="none" stroke="${HL}" stroke-width="2.2" rx="3"/>`);
+      if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
+    }
+  }
+}
+
+// ---------- 画面に置く ----------
+// 置き場所 el に、グラフ（1枚以上）を幅に合わせて描く。幅が変わったら描き直す。
+//   specs …… id → グラフのデータ
+//   ids   …… 並べるグラフの id。2〜3枚は軸をそろえて縦に、4枚以上は2列に並べる
+//   marks …… 強調する印（{ graph: id, ... }。graph を省くと最初のグラフ）
+// 戻り値は止めるための関数
+export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
+  const list = ids.map((id) => (typeof id === "string" ? specs[id] : id)).filter(Boolean);
+  el.classList.add("graph-set");
+  el.classList.toggle("grid2", list.length >= 4);
+  const draw = () => {
+    const w = el.clientWidth;
+    if (!w) return;
+    const cols = list.length >= 4 ? 2 : 1;
+    const gap = 8;
+    const cw = cols === 2 ? (w - gap) / 2 : w;
+    // 縦に並べるグラフは左の余白（＝縦軸の位置）をそろえる
+    const left = cols === 1 && list.length > 1 ? Math.max(...list.map((g) => leftNeed(g, mini))) : null;
+    el.innerHTML = list
+      .map((g, i) => {
+        const own = typeof ids[i] === "string" ? marks.filter((m) => (m.graph ?? ids[0]) === ids[i]) : [];
+        return `<div class="graph-cell">${graphSvg(g, cw, { marks: own, left, mini })}</div>`;
+      })
+      .join("");
+  };
+  draw();
+  let last = el.clientWidth;
+  const ro =
+    typeof ResizeObserver !== "undefined"
+      ? new ResizeObserver(() => {
+          if (el.clientWidth !== last) {
+            last = el.clientWidth;
+            draw();
+          }
+        })
+      : null;
+  if (ro) ro.observe(el);
+  return () => ro && ro.disconnect();
+}
+
+// 「⤢ 大きく表示」：箱 box を画面いっぱいに出す（グラフは幅に合わせて描き直される）
+export function zoomButton(box) {
+  const zoom = document.createElement("button");
+  zoom.type = "button";
+  zoom.className = "btn secondary small graph-zoom";
+  zoom.textContent = "⤢ 大きく表示";
+  const setFull = (on) => {
+    box.classList.toggle("full", on);
+    document.body.classList.toggle("sim-open", on);
+    zoom.textContent = on ? "✕ 閉じる" : "⤢ 大きく表示";
+    zoom.setAttribute("aria-pressed", String(on));
+    if (!on) box.scrollIntoView({ block: "nearest" });
+  };
+  zoom.addEventListener("click", () => setFull(!box.classList.contains("full")));
+  box.addEventListener("keydown", (e) => e.key === "Escape" && box.classList.contains("full") && setFull(false));
+  return zoom;
+}
+
+// 段階的な解説：グラフと説明文を1段階ずつ見せる（「◀ 前へ」「次へ ▶」）。
+//   steps …… [{ text, graphs: [id...], marks: [...] }]。graphs を省くと前の段階と同じグラフ
+// 戻り値は止めるための関数
+export function mountWalkthrough(el, specs, steps, { title = "グラフで確かめる" } = {}) {
+  let i = 0;
+  let stop = () => {};
+  const box = document.createElement("div");
+  box.className = "graph-box walkthrough";
+  box.innerHTML = `
+    <div class="graph-head"><span class="graph-title">${escapeHtml(title)}</span></div>
+    <div class="wt-graphs"></div>
+    <div class="wt-text" aria-live="polite"></div>
+    <div class="wt-nav">
+      <button class="btn secondary small" type="button" data-wt="prev">◀ 前へ</button>
+      <span class="wt-count"></span>
+      <button class="btn small" type="button" data-wt="next">次へ ▶</button>
+    </div>`;
+  box.querySelector(".graph-head").appendChild(zoomButton(box));
+  el.appendChild(box);
+  const graphsOf = (k) => {
+    for (let j = k; j >= 0; j--) if (steps[j].graphs && steps[j].graphs.length) return steps[j].graphs;
+    return Object.keys(specs).slice(0, 1);
+  };
+  const show = () => {
+    stop();
+    const st = steps[i];
+    stop = mountGraphs(box.querySelector(".wt-graphs"), specs, graphsOf(i), st.marks || []);
+    box.querySelector(".wt-text").innerHTML = inline(st.text);
+    box.querySelector(".wt-count").textContent = `${i + 1} / ${steps.length}`;
+    box.querySelector('[data-wt="prev"]').disabled = i === 0;
+    const next = box.querySelector('[data-wt="next"]');
+    next.disabled = i === steps.length - 1;
+  };
+  box.querySelector('[data-wt="prev"]').addEventListener("click", () => {
+    if (i > 0) i--;
+    show();
+  });
+  box.querySelector('[data-wt="next"]').addEventListener("click", () => {
+    if (i < steps.length - 1) i++;
+    show();
+  });
+  show();
+  return () => stop();
+}
+
+// 図（グラフ1枚以上）を「⤢ 大きく表示」つきの箱に入れて置く
+export function mountFigure(el, specs, ids, { caption = "" } = {}) {
+  const box = document.createElement("div");
+  box.className = "graph-box figure";
+  box.innerHTML = `<div class="graph-head">${caption ? `<span class="graph-title">${escapeHtml(caption)}</span>` : "<span></span>"}</div><div class="fig-graphs"></div>`;
+  box.querySelector(".graph-head").appendChild(zoomButton(box));
+  el.appendChild(box);
+  return mountGraphs(box.querySelector(".fig-graphs"), specs, ids);
+}

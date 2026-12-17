@@ -3,6 +3,7 @@ import { SIMS, findSim, mountSim } from "./sims/registry.js";
 import { SUBJECTS, findSubject, sectionOf } from "./subjects.js";
 import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
+import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
 
 const app = document.getElementById("app");
 const SUBJECT_KEY = "kyoutsu-kiso:subject";
@@ -29,8 +30,12 @@ function setSubject(s) {
   document.title = s.appName;
   document.querySelector(".brand-name").textContent = s.appName;
   document.querySelector(".brand").setAttribute("href", `#${s.prefix}home`);
-  const tabs = { problems: "home", sims: "sims", record: "record" };
-  document.querySelectorAll(".tabs a").forEach((a) => a.setAttribute("href", `#${s.prefix}${tabs[a.dataset.tab]}`));
+  const tabs = { problems: "home", sims: "sims", jk: "jk", je: "je", record: "record" };
+  document.querySelectorAll(".tabs a").forEach((a) => {
+    a.setAttribute("href", `#${s.prefix}${tabs[a.dataset.tab]}`);
+    // ③実践解説・④実践演習は、その問題がある科目（生物基礎）だけに出す
+    if (a.dataset.tab === "jk" || a.dataset.tab === "je") a.hidden = !s.jissen;
+  });
   document.querySelectorAll(".subject-switch a").forEach((a) => {
     const on = a.dataset.subject === s.key;
     a.classList.toggle("active", on);
@@ -69,6 +74,25 @@ async function loadProblems(s = subject) {
 
 const followUpCache = {};
 const allCache = {};
+const jissenCache = {};
+
+// ③実践解説・④実践演習の問題（index.json の順）。③はもとの問題、④は practice の版を出す（①②と同じ分け方）
+async function loadJissen(s = subject) {
+  if (!s.jissen) return [];
+  if (jissenCache[s.key]) return jissenCache[s.key];
+  const index = await fetchJson(`${s.jissen.dir}/index.json`);
+  jissenCache[s.key] = (await Promise.all(index.files.map((f) => fetchJson(`${s.jissen.dir}/${f}`)))).map(splitVersions);
+  return jissenCache[s.key];
+}
+const skillName = (n) => ((subject.jissen && subject.jissen.skills.find((x) => x.no === n)) || { name: `型${n}` }).name;
+const skillBadges = (p) => (p.skills || []).map((n) => `<span class="badge skill">型${n} ${escapeHtml(skillName(n))}</span>`).join("");
+// グラフの id → データ
+const specsOf = (p) => Object.fromEntries((p.graphs || []).map((g) => [g.id, g]));
+// 選択肢のグラフ（base に各選択肢の系列を足したもの）
+const choiceGraph = (q, k) => ({
+  ...q.choiceGraphs.base,
+  series: [...(q.choiceGraphs.base.series || []), ...q.choiceGraphs.options[k].series],
+});
 // 問題演習は数値や題材を変えた版（データの practice）、授業用はもとの問題を出す。
 // 読み込んだ p は問題演習の版で、p.lesson が授業用の版（practice のない問題は同じもの）。
 function splitVersions(p) {
@@ -347,7 +371,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
     teardown = () => own.splice(0).forEach(safely);
 
     container.innerHTML = `
-      <section class="panel lead">${blocks(p.lead)}</section>
+      <section class="panel lead">${blocks(p.lead)}${p.leadGraphs && p.leadGraphs.length ? `<div class="lead-graphs"></div>` : ""}</section>
       ${qSims.length ? `<section class="sims-area q-sims"></section>` : ""}
       ${mediaHtml(p.media)}
       <section class="panel questions">
@@ -385,6 +409,25 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       }
     };
 
+    // ③④のグラフ：リード文の図、問の図、選択肢のグラフ
+    const specs = specsOf(p);
+    const lg = container.querySelector(".lead-graphs");
+    if (lg) own.push(mountFigure(lg, specs, p.leadGraphs));
+    p.questions.forEach((q) => {
+      const box = container.querySelector(`.question[data-qid="${CSS.escape(q.id)}"]`);
+      const qg = box.querySelector(".q-graphs");
+      if (qg) own.push(mountFigure(qg, specs, q.graphs));
+      box
+        .querySelectorAll(".cg")
+        .forEach((el) => own.push(mountGraphs(el, specs, [choiceGraph(q, Number(el.dataset.k))], [], { mini: true })));
+    });
+    // 解答したあと、問の解説の下に「グラフで確かめる」（段階的な解説）を出す
+    const mountWalks = () =>
+      container.querySelectorAll(".wt-holder:empty").forEach((el) => {
+        const q = p.questions.find((x) => x.id === el.closest(".question").dataset.qid);
+        if (q && q.walkthrough) own.push(mountWalkthrough(el, specs, q.walkthrough));
+      });
+
     // 計算問題のヒント：押すたびに途中式を1行ずつ見せる
     container.querySelectorAll('[data-action="hint"]').forEach((btn) => {
       btn.addEventListener("click", () => {
@@ -421,6 +464,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
         box.querySelector('[data-action="check"]').addEventListener("click", () => {
           if (!checkNumbers(container, [q])) return;
           results[q.id] = gradeQuestion(box, q);
+          mountWalks();
           showReset();
           const done = Object.keys(results).length;
           if (done === p.questions.length) {
@@ -435,6 +479,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       container.querySelector('[data-action="grade"]').addEventListener("click", () => {
         if (!checkNumbers(container, p.questions)) return;
         grade(container, p);
+        mountWalks();
         showReset();
         scrollToTop(top);
         showAfter();
@@ -458,6 +503,7 @@ function problemBlock(container, p, { skipSim = null, top = container, perQuesti
       restoreFrom = null;
       restoreAnswers(container, p, r.answers);
       grade(container, p, { save: false });
+      mountWalks();
       showReset();
       const day = new Date(r.lastAt).toLocaleDateString("ja-JP", { month: "numeric", day: "numeric" });
       container
@@ -509,8 +555,9 @@ function mediaHtml(media) {
 }
 
 function questionHtml(p, q, i) {
-  const head = `<div><span class="q-label">問${i + 1}</span> ${blocks(q.prompt)}`;
+  const head = `<div><span class="q-label">問${i + 1}</span> ${blocks(q.prompt)}${q.graphs && q.graphs.length ? `<div class="q-graphs"></div>` : ""}`;
   if (q.type === "number") return numberQuestionHtml(q, head);
+  if (q.choiceGraphs) return graphChoiceHtml(p, q, head);
   const type = q.type === "multi" ? "checkbox" : "radio";
   const hint = q.type === "multi" ? `（${q.answer.length}つ選べ）` : "";
   // columns があれば、組合せの選択肢を表の形（列ごとにそろえる）で出す
@@ -535,6 +582,26 @@ function questionHtml(p, q, i) {
             <input type="${type}" name="q-${escapeHtml(p.id)}-${escapeHtml(q.id)}" value="${k + 1}">
             <span class="num">${circled(k + 1)}</span>
             ${body(c)}
+          </label></li>`,
+          )
+          .join("")}
+      </ul>
+      <div class="result" hidden></div>
+    </div>`;
+}
+
+// 選択肢がグラフの問題（③④）。グラフは置いたあとに幅に合わせて描く（.cg）
+function graphChoiceHtml(p, q, head) {
+  return `
+    <div class="question" data-qid="${escapeHtml(q.id)}">
+      ${head}</div>
+      <ul class="choices graph-choices">
+        ${q.choiceGraphs.options
+          .map(
+            (o, k) => `
+          <li><label>
+            <span class="gc-top"><input type="radio" name="q-${escapeHtml(p.id)}-${escapeHtml(q.id)}" value="${k + 1}"><span class="num">${circled(k + 1)}</span></span>
+            <span class="cg" data-k="${k}"></span>
           </label></li>`,
           )
           .join("")}
@@ -673,7 +740,7 @@ function gradeQuestion(box, q) {
     const yours = state === "empty" ? "（未入力）" : "";
     res.innerHTML = `
       <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}${yours}　答え：${inline(q.display || String(q.answer))}${q.unit ? ` ${inline(q.unit)}` : ""}</div>
-      ${blocks(q.explanation)}`;
+      ${blocks(q.explanation)}${q.walkthrough ? `<div class="wt-holder"></div>` : ""}`;
     box.querySelector(".steps").insertAdjacentHTML("beforebegin", `<h3 class="steps-title">途中式</h3>`);
     return ok;
   }
@@ -693,7 +760,7 @@ function gradeQuestion(box, q) {
 
   res.innerHTML = `
     <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正答：${ans.map(circled).join("・")}</div>
-    ${blocks(q.explanation)}`;
+    ${blocks(q.explanation)}${q.walkthrough ? `<div class="wt-holder"></div>` : ""}`;
   return ok;
 }
 
@@ -851,54 +918,186 @@ async function renderSim(id) {
   }
 }
 
+// ---------- ③実践解説・④実践演習（グラフ・図の読み取り） ----------
+// ③（#jk-<id>）はもとの問題を「グラフの読み方」の段階的な解説つきで出し、1問ずつ答え合わせする（①授業用と同じ役割）。
+// ④（#je-<id>）は practice の版（③の類題）を出し、まとめて解答してから解説で振り返る（②問題演習と同じ）。
+// 記録は④が <id>、③が lesson:<id>（①②と同じ）。
+const JISSEN = {
+  lesson: {
+    tab: "jk",
+    name: "実践解説",
+    lead: "共通テストでよく出るグラフ・図の読み取りを練習します。各ページの「グラフの読み方」で読み取りの手順を1段階ずつ確かめてから、問題を1問ずつ答え合わせします。授業でも使えます。",
+  },
+  p: {
+    tab: "je",
+    name: "実践演習",
+    lead: "③実践解説と同じ型の類題です。先に全部解いてから、解答後の「グラフで確かめる」で読み取りを振り返ります。",
+  },
+};
+
+async function renderJissenList(kind, params = {}) {
+  const J = JISSEN[kind];
+  setTab(J.tab);
+  const list = await loadJissen();
+  const skills = (subject.jissen ? subject.jissen.skills : []).filter((sk) => list.some((p) => (p.skills || []).includes(sk.no)));
+  const cur = params.skill;
+  const shown = cur ? list.filter((p) => (p.skills || []).includes(cur)) : list;
+  app.innerHTML = `
+    <h1>${escapeHtml(subject.name)}の${J.name}</h1>
+    <p class="lead-note">${escapeHtml(J.lead)}</p>
+    <div class="filters" role="group" aria-label="読み取りの型で絞り込む">
+      <button class="chip" data-skill="" aria-pressed="${!cur}">すべて（${list.length}）</button>
+      ${skills
+        .map(
+          (sk) =>
+            `<button class="chip" data-skill="${sk.no}" aria-pressed="${cur === sk.no}">型${sk.no} ${escapeHtml(sk.name)}（${
+              list.filter((p) => (p.skills || []).includes(sk.no)).length
+            }）</button>`,
+        )
+        .join("")}
+    </div>
+    ${list.length ? `<div class="card-grid">${shown.map((p) => jissenCard(p, kind)).join("")}</div>` : `<p class="panel">まだ問題がありません。</p>`}`;
+  app.querySelectorAll(".chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      const n = b.dataset.skill;
+      location.hash = n ? link(`${J.tab}s-${n}`) : link(J.tab);
+    }),
+  );
+}
+
+function jissenCard(p, kind) {
+  const v = kind === "lesson" ? lessonOf(p) : p;
+  const r = recordOf(p, kind);
+  const done = r ? `<span class="badge done${record.missedLast(r) ? " miss" : ""}">正答 ${r.lastCorrect}/${r.lastTotal}</span>` : "";
+  return `
+    <a class="card" href="${link(`${JISSEN[kind].tab}-${p.id}`)}">
+      <div class="badges">
+        <span class="badge">${escapeHtml(p.unit)}</span>
+        ${skillBadges(p)}
+        ${done}
+      </div>
+      <h3>${inline(v.title)}</h3>
+      <p>${inline(v.experiment)}</p>
+    </a>`;
+}
+
+async function renderJissen(id, kind) {
+  const J = JISSEN[kind];
+  setTab(J.tab);
+  const list = await loadJissen();
+  const idx = list.findIndex((p) => p.id === id);
+  if (idx < 0) {
+    app.innerHTML = `<p class="error">問題「${escapeHtml(id)}」が見つかりません。</p><p><a href="${link(J.tab)}">${J.name}の一覧へ</a></p>`;
+    return;
+  }
+  const p = list[idx];
+  const lp = lessonOf(p);
+  const v = kind === "lesson" ? lp : p;
+  const prev = list[idx - 1];
+  const next = list[idx + 1];
+  const lesson = kind === "lesson";
+  const title = (x) => inline((lesson ? lessonOf(x) : x).title);
+  app.innerHTML = `
+    <p><a href="${link(J.tab)}">← ${J.name}の一覧</a>　${
+      lesson ? `<a href="${link(`je-${p.id}`)}">④実践演習でこの型の類題を解く</a>` : ""
+    }</p>
+    <div class="badges">
+      <span class="badge">${escapeHtml(p.unit)}</span>
+      ${skillBadges(p)}
+      <span class="badge stars" title="難易度">${stars(p.difficulty)}</span>
+    </div>
+    <h1 class="problem-top">${inline(v.title)}</h1>
+    ${
+      lesson
+        ? `<p class="lead-note">まず「グラフの読み方」を「次へ ▶」で1段階ずつ確かめてから、下の問題を1問ずつ「この問の解答を見る」で答え合わせしましょう。答え合わせのあとに、その問をグラフで1段階ずつ解説します。</p>
+          <div class="guide-area"></div>
+          <h2>問題</h2>`
+        : `<p class="lead-note practice-note">③実践解説「${inline(lp.title)}」と同じ型の類題です。全部解いてから「解答する」を押すと、各問の解説と「グラフで確かめる」が出ます。<a href="${link(`jk-${p.id}`)}">③実践解説で見る</a></p>`
+    }
+    <div class="problem-body"></div>
+    <div class="nav-row">
+      ${prev ? `<a href="${link(`${J.tab}-${prev.id}`)}">← ${title(prev)}</a>` : "<span></span>"}
+      ${next ? `<a href="${link(`${J.tab}-${next.id}`)}">${title(next)} →</a>` : "<span></span>"}
+    </div>`;
+  if (lesson && lp.guide)
+    cleanups.push(mountWalkthrough(app.querySelector(".guide-area"), specsOf(lp), lp.guide, { title: "グラフの読み方" }));
+  await problemBlock(app.querySelector(".problem-body"), p, {
+    top: app.querySelector(".problem-top"),
+    perQuestion: lesson,
+    withSims: false,
+  });
+}
+
 // ---------- 学習記録 ----------
-async function renderRecord() {
+// only: "" すべて / "p" 問題演習だけ / "j" 実践演習だけ（③④がある科目だけ絞り込みを出す）
+async function renderRecord(only = "") {
   setTab("record");
   const problems = await loadProblems();
-  const rows = problems
-    .flatMap((p) => [p, ...followUpsOf(p).filter(solved)])
-    .map((p) => {
-      const r = record.get(p.id);
-      const h = record.historyOf(r);
-      const trail = h.length
-        ? `${h.length > 4 ? "… → " : ""}${h
-            .slice(-4)
-            .map((x) => `${x.c}/${x.t}`)
-            .join(" → ")}`
-        : "未解答";
-      return `<tr${p.parent ? ' class="next-row"' : ""}${record.missedLast(r) ? ' data-miss="1"' : ""}>
-        <td><a href="${link(`p-${p.id}`)}">${p.parent ? '<span class="next-label">次のステップ</span>' : ""}${inline(p.title)}</a></td>
+  const jissen = await loadJissen();
+  const row = (p, href) => {
+    const r = record.get(p.id);
+    const h = record.historyOf(r);
+    const trail = h.length
+      ? `${h.length > 4 ? "… → " : ""}${h
+          .slice(-4)
+          .map((x) => `${x.c}/${x.t}`)
+          .join(" → ")}`
+      : "未解答";
+    return `<tr${p.parent ? ' class="next-row"' : ""}${record.missedLast(r) ? ' data-miss="1"' : ""}>
+        <td><a href="${href}">${p.parent ? '<span class="next-label">次のステップ</span>' : ""}${inline(p.title)}</a></td>
         <td>${trail}</td>
         <td>${r ? r.attempts : 0}</td>
         <td>${r ? new Date(r.lastAt).toLocaleDateString("ja-JP") : ""}</td>
       </tr>`;
-    })
-    .join("");
-  const recs = problems
-    .flatMap((p) => [p, ...followUpsOf(p)])
-    .map((p) => record.get(p.id))
-    .filter(Boolean);
-  const solvedCount = problems.filter(solved).length;
-  const sumC = recs.reduce((a, r) => a + r.lastCorrect, 0);
-  const sumT = recs.reduce((a, r) => a + r.lastTotal, 0);
-  const missCount = problems.filter(needsReview).length;
-  app.innerHTML = `
-    <h1>${escapeHtml(subject.name)}の学習記録</h1>
-    <p class="record-summary">解いた問題 <strong>${solvedCount}</strong> / ${problems.length}問${
-      sumT ? `　前回の正答率 <strong>${Math.round((100 * sumC) / sumT)}%</strong>（${sumC}/${sumT}問）` : ""
-    }${missCount ? `　<a href="${link("review")}">間違えた問題 ${missCount}問を解き直す</a>` : ""}</p>
-    <p class="lead-note">記録はこの端末のブラウザにだけ保存されます。正答の記録は左が古く、右が前回です。「記録を消す」は生物基礎・化学基礎の両方の記録を消します。</p>
+  };
+  const table = (rows) => `
     <table class="record">
       <thead><tr><th>問題</th><th>正答の記録</th><th>回数</th><th>最終日</th></tr></thead>
       <tbody>${rows}</tbody>
-    </table>
+    </table>`;
+  const showP = only !== "j";
+  const showJ = only !== "p" && jissen.length > 0;
+  const pRows = problems
+    .flatMap((p) => [p, ...followUpsOf(p).filter(solved)])
+    .map((p) => row(p, link(`p-${p.id}`)))
+    .join("");
+  const jRows = jissen.map((p) => row(p, link(`je-${p.id}`))).join("");
+  const pool = [...(showP ? problems.flatMap((p) => [p, ...followUpsOf(p)]) : []), ...(showJ ? jissen : [])];
+  const recs = pool.map((p) => record.get(p.id)).filter(Boolean);
+  const listed = [...(showP ? problems : []), ...(showJ ? jissen : [])];
+  const solvedCount = listed.filter(solved).length;
+  const sumC = recs.reduce((a, r) => a + r.lastCorrect, 0);
+  const sumT = recs.reduce((a, r) => a + r.lastTotal, 0);
+  const missCount = showP ? problems.filter(needsReview).length : 0;
+  app.innerHTML = `
+    <h1>${escapeHtml(subject.name)}の学習記録</h1>
+    ${
+      jissen.length
+        ? `<div class="filters" role="group" aria-label="記録を絞り込む">
+            <button class="chip" data-only="" aria-pressed="${!only}">すべて</button>
+            <button class="chip" data-only="p" aria-pressed="${only === "p"}">②問題演習（${problems.length}）</button>
+            <button class="chip" data-only="j" aria-pressed="${only === "j"}">④実践演習（${jissen.length}）</button>
+          </div>`
+        : ""
+    }
+    <p class="record-summary">解いた問題 <strong>${solvedCount}</strong> / ${listed.length}問${
+      sumT ? `　前回の正答率 <strong>${Math.round((100 * sumC) / sumT)}%</strong>（${sumC}/${sumT}問）` : ""
+    }${missCount ? `　<a href="${link("review")}">間違えた問題 ${missCount}問を解き直す</a>` : ""}</p>
+    <p class="lead-note">記録はこの端末のブラウザにだけ保存されます。正答の記録は左が古く、右が前回です。「記録を消す」は生物基礎・化学基礎の両方の記録を消します。</p>
+    ${showP ? `${showJ ? "<h2>②問題演習</h2>" : ""}${table(pRows)}` : ""}
+    ${showJ ? `${showP ? "<h2>④実践演習</h2>" : ""}${table(jRows)}` : ""}
     <div class="nav-row"><button class="btn secondary" data-action="clear">記録を消す</button></div>`;
+  app.querySelectorAll(".chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      location.hash = b.dataset.only ? link(`record-${b.dataset.only}`) : link("record");
+    }),
+  );
   const clearBtn = app.querySelector('[data-action="clear"]');
   clearBtn.addEventListener("click", () => {
     // 確認ダイアログが使えない環境もあるので、2回押すと消える方式にする
     if (clearBtn.dataset.armed) {
       record.clear();
-      renderRecord();
+      renderRecord(only);
     } else {
       clearBtn.dataset.armed = "1";
       clearBtn.textContent = "もう一度押すと消えます";
@@ -909,7 +1108,8 @@ async function renderRecord() {
 // ---------- ルーティング ----------
 // URLの # 以降は英数字とハイフンだけにする（埋め込み表示でも壊れないように）。
 // 科目の prefix（生物基礎は空、化学基礎は c-）のあとに：
-// home 問題一覧 / d-<番号> 共通テストの大問で絞り込み / review 前回間違えた問題 / p-<問題id> / sims 授業用の一覧 / sims-d-<番号> / lesson-<問題id> 授業用ページ / sim-<id> シミュレーション単体 / record
+// home 問題一覧 / d-<番号> 共通テストの大問で絞り込み / review 前回間違えた問題 / p-<問題id> / sims 授業用の一覧 / sims-d-<番号> / lesson-<問題id> 授業用ページ / sim-<id> シミュレーション単体 /
+// jk ③実践解説の一覧 / jks-<型> / jk-<問題id> / je ④実践演習の一覧 / jes-<型> / je-<問題id> / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
 async function route() {
   clearView();
   let h = location.hash.replace(/^#/, "");
@@ -929,6 +1129,13 @@ async function route() {
     else if ((m = rest.match(/^lesson-([a-z0-9-]+)$/))) await renderLesson(m[1]);
     else if ((m = rest.match(/^sim-([a-z0-9-]+)$/))) await renderSim(m[1]);
     else if (rest === "record") await renderRecord();
+    else if ((m = rest.match(/^record-(p|j)$/))) await renderRecord(m[1]);
+    else if (rest === "jk") await renderJissenList("lesson");
+    else if (rest === "je") await renderJissenList("p");
+    else if ((m = rest.match(/^jks-(\d+)$/))) await renderJissenList("lesson", { skill: Number(m[1]) });
+    else if ((m = rest.match(/^jes-(\d+)$/))) await renderJissenList("p", { skill: Number(m[1]) });
+    else if ((m = rest.match(/^jk-([a-z0-9-]+)$/))) await renderJissen(m[1], "lesson");
+    else if ((m = rest.match(/^je-([a-z0-9-]+)$/))) await renderJissen(m[1], "p");
     else if (rest === "review") await renderList({ review: true });
     else if ((m = rest.match(/^d-(\d+)$/))) await renderList({ section: Number(m[1]) });
     else await renderList();

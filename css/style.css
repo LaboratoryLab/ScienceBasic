@@ -877,3 +877,132 @@ table.record tr[data-miss] td:nth-child(2) {
 body.sim-open {
   overflow: hidden;
 }
+
+/* ---------- ③実践解説・④実践演習のグラフ ---------- */
+.badge.skill {
+  background: #eef3fb;
+  color: #2f5f96;
+}
+
+.graph-box {
+  margin: 12px 0;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fff;
+  padding: 8px 10px 10px;
+}
+
+.graph-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-weight: 700;
+  font-size: 0.95rem;
+}
+
+.graph-head .graph-zoom {
+  margin-left: auto;
+  font-weight: 400;
+}
+
+.graph-set {
+  display: grid;
+  gap: 6px;
+}
+
+.graph-set.grid2 {
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.graph-cell {
+  min-width: 0;
+}
+
+.graph-svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* 段階的な解説：グラフ → 説明 → 前へ・次へ */
+.walkthrough .wt-text {
+  margin: 8px 2px 4px;
+  min-height: 3.5em;
+}
+
+.wt-nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.wt-count {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.result .walkthrough {
+  margin-top: 10px;
+}
+
+/* 選択肢がグラフの問題：2列に並べる */
+.choices.graph-choices {
+  grid-template-columns: 1fr 1fr;
+}
+
+.choices.graph-choices label {
+  display: block;
+  padding: 6px;
+}
+
+.choices.graph-choices .gc-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 2px;
+}
+
+.choices.graph-choices input {
+  margin: 0;
+}
+
+.choices.graph-choices .cg {
+  display: block;
+}
+
+/* 大きく表示：画面いっぱいに出し、グラフを幅に合わせて描き直す */
+.graph-box.full {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  margin: 0;
+  padding: 8px 12px 16px;
+  overflow: auto;
+  border-radius: 0;
+}
+
+.graph-box.full .graph-set,
+.graph-box.full .wt-text,
+.graph-box.full .wt-nav {
+  max-width: 900px;
+  margin-left: auto;
+  margin-right: auto;
+}
+
+@media (max-width: 600px) {
+  .graph-box {
+    margin: 10px -6px;
+    padding: 6px 4px 8px;
+  }
+
+  .choices.graph-choices {
+    gap: 6px;
+  }
+
+  .choices.graph-choices label {
+    padding: 4px 3px;
+  }
+}

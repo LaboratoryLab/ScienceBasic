@@ -5,6 +5,8 @@
 //   units   単元名。問題の unit とシミュレーションの unit はこのどれかにする
 //   sections 共通テストの大問。問題一覧はこの順に並ぶ。
 //            units を持つ大問は単元で問題が決まる。units がない大問には、問題の daimon（大問の番号）で入れる
+//   jissen  ③実践解説・④実践演習（グラフ・図の読み取り）。dir は問題データのフォルダ、skills は読み取りの型（問題の skills の番号）。
+//           ない科目では③④のタブを出さない
 export const SUBJECTS = [
   {
     key: "bio",
@@ -19,6 +21,17 @@ export const SUBJECTS = [
       { no: 2, title: "ヒトの体の調節", units: ["ヒトの体の調節"] },
       { no: 3, title: "生物の多様性と生態系", units: ["生物の多様性と生態系"] },
     ],
+    jissen: {
+      dir: "data/bio-jissen",
+      skills: [
+        { no: 1, name: "2つのグラフを見比べる" },
+        { no: 2, name: "曲線から値を読む" },
+        { no: 3, name: "度数分布・ヒストグラム" },
+        { no: 4, name: "仮説から結果のグラフを予想する" },
+        { no: 5, name: "散布図と傾き" },
+        { no: 6, name: "複数の要因と分布の対応" },
+      ],
+    },
   },
   {
     key: "chem",

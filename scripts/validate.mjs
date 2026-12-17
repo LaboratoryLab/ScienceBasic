@@ -76,6 +76,7 @@ function str(file, obj, key, where = key) {
 
 const ids = new Map();
 let total = 0;
+let jissenTotal = 0;
 const parents = []; // [file, 類似問題の id, parent, 科目]
 const subjOf = new Map(); // 問題 id → 科目
 const parentOf = new Map(); // 問題 id → parent
@@ -213,6 +214,21 @@ function checkBody(file, p, pre) {
       checkNumber(file, w, q);
       return;
     }
+    if (q.choiceGraphs !== undefined) {
+      // 選択肢がグラフの問題（③④）：choices は書かず、choiceGraphs.options の数が選択肢の数
+      if (q.choices !== undefined) err(file, `${w} は choiceGraphs があるので choices は書かない`);
+      if (q.type !== "choice") err(file, `${w} の choiceGraphs は type "choice" で使う`);
+      const cg = q.choiceGraphs;
+      if (!cg || !cg.base || !Array.isArray(cg.options) || cg.options.length < 2 || cg.options.length > 6) {
+        err(file, `${w}.choiceGraphs は { base, options: [2〜6個] } にする`);
+        return;
+      }
+      cg.options.forEach((o, k) =>
+        checkGraph(file, `${w}.choiceGraphs.options[${k}]`, { ...cg.base, series: [...(cg.base.series || []), ...(o.series || [])] }, true),
+      );
+      checkAnswer(file, w, q, cg.options.length);
+      return;
+    }
     if (!Array.isArray(q.choices) || q.choices.length < 2) {
       err(file, `${w}.choices は2つ以上の選択肢の配列にする`);
       return;
@@ -231,18 +247,21 @@ function checkBody(file, p, pre) {
           if (n !== q.columns.length) err(file, `${w}.choices[${k}] の列の数（${n}）が columns（${q.columns.length}）と合わない`);
         });
     }
-    if (!Array.isArray(q.answer) || !q.answer.length) {
-      err(file, `${w}.answer は正解の番号の配列にする（例：[2]）`);
-      return;
-    }
-    for (const a of q.answer) {
-      if (!Number.isInteger(a) || a < 1 || a > q.choices.length)
-        err(file, `${w}.answer の ${a} は 1〜${q.choices.length} の整数にする（①が1）`);
-    }
-    if (new Set(q.answer).size !== q.answer.length) err(file, `${w}.answer に同じ番号がある`);
-    if (q.type === "choice" && q.answer.length !== 1) err(file, `${w} は "choice" なので answer は1つだけ（複数なら type を "multi" に）`);
-    if (q.type === "multi" && q.answer.length < 2) err(file, `${w} は "multi" なので answer を2つ以上にする`);
+    checkAnswer(file, w, q, q.choices.length);
   });
+}
+
+function checkAnswer(file, w, q, n) {
+  if (!Array.isArray(q.answer) || !q.answer.length) {
+    err(file, `${w}.answer は正解の番号の配列にする（例：[2]）`);
+    return;
+  }
+  for (const a of q.answer) {
+    if (!Number.isInteger(a) || a < 1 || a > n) err(file, `${w}.answer の ${a} は 1〜${n} の整数にする（①が1）`);
+  }
+  if (new Set(q.answer).size !== q.answer.length) err(file, `${w}.answer に同じ番号がある`);
+  if (q.type === "choice" && q.answer.length !== 1) err(file, `${w} は "choice" なので answer は1つだけ（複数なら type を "multi" に）`);
+  if (q.type === "multi" && q.answer.length < 2) err(file, `${w} は "multi" なので answer を2つ以上にする`);
 }
 
 // 類似問題（次のステップ）：parent は同じ科目の、一覧に出る問題（それ自身は類似問題でない）
@@ -283,9 +302,191 @@ function checkNumber(file, w, q) {
   }
 }
 
+// ---------- ③実践解説・④実践演習（js/subjects.js の jissen.dir） ----------
+// 形は①②の問題と同じ（直下が③、practice が④）。グラフ（graphs）と段階的な解説（guide・walkthrough）を持つ。
+const JISSEN_PRACTICE_KEYS = ["title", "experiment", "graphs", "leadGraphs", "lead", "questions", "commentary", "points"];
+const KINDS = ["line", "scatter", "bar", "hist"];
+const MARK_TYPES = ["series", "vline", "hline", "point", "xband", "yband", "line", "text", "bar"];
+
+function checkAxis(file, w, ax, categorical) {
+  if (!ax || typeof ax !== "object") return err(file, `${w} がない`);
+  if (ax.label !== undefined && (typeof ax.label !== "string" || !ax.label.trim())) err(file, `${w}.label が空`);
+  if (categorical) {
+    if (!Array.isArray(ax.categories) || !ax.categories.length) err(file, `${w}.categories（棒グラフの項目）がない`);
+    return;
+  }
+  if (typeof ax.min !== "number" || typeof ax.max !== "number" || !(ax.min < ax.max)) return err(file, `${w} の min < max にする`);
+  if (!(typeof ax.step === "number" && ax.step > 0)) return err(file, `${w}.step は正の数にする`);
+  const n = (ax.max - ax.min) / ax.step;
+  if (Math.abs(n - Math.round(n)) > 1e-6) err(file, `${w}: (max − min) が step で割り切れない`);
+  if (n > 12) err(file, `${w}: 目盛りが ${Math.round(n)} 本で多すぎる（スマホで読めるよう12本まで）`);
+  if (ax.minor !== undefined) {
+    const k = ax.step / ax.minor;
+    if (!(ax.minor > 0) || Math.abs(k - Math.round(k)) > 1e-6) err(file, `${w}.minor は step を割り切る正の数にする`);
+  }
+}
+
+const inRange = (ax, v) => typeof v === "number" && v >= ax.min - 1e-9 && v <= ax.max + 1e-9;
+
+function checkGraph(file, w, g, mini = false) {
+  if (!g || typeof g !== "object") return err(file, `${w} がない`);
+  const kind = g.kind || "line";
+  if (!KINDS.includes(kind)) err(file, `${w}.kind は ${KINDS.join(" / ")}`);
+  if (!mini && g.title !== undefined && (typeof g.title !== "string" || !g.title.trim())) err(file, `${w}.title が空`);
+  checkAxis(file, `${w}.x`, g.x, kind === "bar");
+  checkAxis(file, `${w}.y`, g.y, false);
+  if (!Array.isArray(g.series) || !g.series.length) return err(file, `${w}.series が空`);
+  const names = new Set();
+  g.series.forEach((s, i) => {
+    const sw = `${w}.series[${i}]`;
+    if (typeof s.name !== "string" || !s.name.trim()) err(file, `${sw}.name が空`);
+    else if (names.has(s.name)) err(file, `${sw}.name "${s.name}" が重複`);
+    names.add(s.name);
+    if (kind === "bar" || kind === "hist") {
+      const n = kind === "bar" ? (g.x.categories || []).length : Math.round((g.x.max - g.x.min) / (g.x.bin || g.x.step));
+      if (!Array.isArray(s.values) || s.values.length !== n) err(file, `${sw}.values は ${n} 個の数にする`);
+      else s.values.forEach((v) => !inRange(g.y, v) && err(file, `${sw}.values の ${v} が縦軸の範囲外`));
+    } else {
+      if (!Array.isArray(s.points) || !s.points.length) return err(file, `${sw}.points が空`);
+      s.points.forEach((pt, k) => {
+        if (!Array.isArray(pt) || pt.length !== 2) return err(file, `${sw}.points[${k}] は [x, y] にする`);
+        if (!inRange(g.x, pt[0])) err(file, `${sw}.points[${k}] の x=${pt[0]} が横軸の範囲外`);
+        if (!inRange(g.y, pt[1])) err(file, `${sw}.points[${k}] の y=${pt[1]} が縦軸の範囲外`);
+        if (kind === "line" && k > 0 && !(pt[0] > s.points[k - 1][0])) err(file, `${sw}.points は x の小さい順に並べる`);
+      });
+    }
+  });
+  return names;
+}
+
+function checkGraphs(file, pre, graphs) {
+  const specs = {};
+  if (!Array.isArray(graphs) || !graphs.length) {
+    err(file, `${pre}graphs（グラフのデータ）がない`);
+    return specs;
+  }
+  graphs.forEach((g, i) => {
+    const w = `${pre}graphs[${i}]`;
+    if (typeof g.id !== "string" || !/^[a-z0-9-]+$/.test(g.id)) return err(file, `${w}.id は半角英小文字・数字・ハイフン`);
+    if (specs[g.id]) err(file, `${w}.id "${g.id}" が重複`);
+    specs[g.id] = g;
+    checkGraph(file, `${w}（${g.id}）`, g);
+  });
+  return specs;
+}
+
+const refOk = (file, w, specs, id) => (specs[id] ? true : (err(file, `${w}: グラフ "${id}" が graphs にない`), false));
+
+// 段階的な解説（guide・walkthrough）。各段階は text と、graphs（省くと前の段階と同じ）・marks
+function checkWalk(file, w, steps, specs) {
+  if (!Array.isArray(steps) || !steps.length) return err(file, `${w}（段階的な解説）がない`);
+  let cur = null;
+  steps.forEach((st, i) => {
+    const sw = `${w}[${i}]`;
+    str(file, st, "text", `${sw}.text`);
+    if (st.graphs !== undefined) {
+      if (!Array.isArray(st.graphs) || !st.graphs.length) err(file, `${sw}.graphs はグラフの id の配列`);
+      else if (st.graphs.every((id) => refOk(file, sw, specs, id))) cur = st.graphs;
+    }
+    if (!cur) return err(file, `${sw}: 最初の段階に graphs を書く`);
+    for (const m of st.marks || []) {
+      if (!MARK_TYPES.includes(m.type)) {
+        err(file, `${sw}.marks の type "${m.type}" は ${MARK_TYPES.join(" / ")}`);
+        continue;
+      }
+      const gid = m.graph ?? cur[0];
+      if (!cur.includes(gid)) {
+        err(file, `${sw}.marks: グラフ "${gid}" はこの段階に表示されていない（graphs: ${cur.join(", ")}）`);
+        continue;
+      }
+      const g = specs[gid];
+      const names = (g.series || []).map((s) => s.name);
+      if ((m.type === "series" && !names.includes(m.name)) || (m.type === "point" && m.series !== undefined && !names.includes(m.series)))
+        err(file, `${sw}.marks: 系列 "${m.name ?? m.series}" は ${gid} にない（${names.join(" / ")}）`);
+      if (["vline"].includes(m.type) && !g.x.categories && !inRange(g.x, m.x)) err(file, `${sw}.marks: x=${m.x} が横軸の範囲外`);
+      if (m.type === "hline" && !inRange(g.y, m.y)) err(file, `${sw}.marks: y=${m.y} が縦軸の範囲外`);
+      if (m.type === "point") {
+        if (!inRange(g.x, m.x)) err(file, `${sw}.marks: 点の x=${m.x} が横軸の範囲外`);
+        if (m.y === undefined) {
+          const s = g.series.find((x) => x.name === m.series);
+          if (!s) err(file, `${sw}.marks: 点に y も series もない`);
+          else if (!s.points.some((pt) => pt[0] === m.x))
+            err(file, `${sw}.marks: 系列 "${m.series}" に x=${m.x} の点がない（y を書くか、測定点にする）`);
+        }
+      }
+      if (
+        (m.type === "xband" && !(inRange(g.x, m.from) && inRange(g.x, m.to) && m.from < m.to)) ||
+        (m.type === "yband" && !(inRange(g.y, m.from) && inRange(g.y, m.to) && m.from < m.to))
+      )
+        err(file, `${sw}.marks: ${m.type} の from < to を軸の範囲内にする`);
+    }
+  });
+}
+
+function checkJissenBody(file, p, pre, specs) {
+  checkBody(file, { simulations: [], ...p }, pre);
+  if (!Array.isArray(p.leadGraphs) || !p.leadGraphs.length) err(file, `${pre}leadGraphs（リード文の下に出す図）がない`);
+  else p.leadGraphs.forEach((id) => refOk(file, `${pre}leadGraphs`, specs, id));
+  (p.questions || []).forEach((q, i) => {
+    const w = `${pre}questions[${i}]`;
+    if (q.graphs !== undefined) (Array.isArray(q.graphs) ? q.graphs : []).forEach((id) => refOk(file, `${w}.graphs`, specs, id));
+    checkWalk(file, `${w}.walkthrough`, q.walkthrough, specs);
+  });
+}
+
+for (const subj of SUBJECTS.filter((x) => x.jissen)) {
+  const J = subj.jissen;
+  const INDEX = `${J.dir}/index.json`;
+  const DIR = join(ROOT, J.dir);
+  if (!existsSync(join(DIR, "index.json"))) {
+    err(INDEX, "ファイルがない");
+    continue;
+  }
+  const index = readJson(join(DIR, "index.json"), INDEX);
+  const listed = index && Array.isArray(index.files) ? index.files : [];
+  const onDisk = readdirSync(DIR).filter((f) => f.endsWith(".json") && f !== "index.json");
+  for (const f of onDisk) if (!listed.includes(f)) err(INDEX, `${f} が files に書かれていない（アプリに表示されない）`);
+  for (const f of listed) if (!onDisk.includes(f)) err(INDEX, `${f} が見つからない`);
+  const skillNos = J.skills.map((x) => x.no);
+  for (const f of listed.filter((x) => onDisk.includes(x))) {
+    const file = `${J.dir}/${f}`;
+    const p = readJson(join(DIR, f), file);
+    if (!p) continue;
+    jissenTotal++;
+    if (str(file, p, "id")) {
+      if (`${p.id}.json` !== f) err(file, `id "${p.id}" とファイル名が一致しない（${p.id}.json にする）`);
+      if (!/^[a-z0-9-]+$/.test(p.id)) err(file, "id は半角英小文字・数字・ハイフンだけにする");
+      if (ids.has(p.id)) err(file, `id "${p.id}" が ${ids.get(p.id)} と重複（学習記録が混ざるので重複させない）`);
+      ids.set(p.id, file);
+    }
+    for (const k of ["title", "unit", "experiment", "source"]) str(file, p, k);
+    if (typeof p.unit === "string" && !subj.units.includes(p.unit)) err(file, `unit "${p.unit}" は${subj.name}の単元にない`);
+    if (![1, 2, 3].includes(p.difficulty)) err(file, "difficulty は 1・2・3 のどれか");
+    if (!Array.isArray(p.skills) || !p.skills.length || p.skills.some((n) => !skillNos.includes(n)))
+      err(file, `skills は読み取りの型の番号の配列（${skillNos.join("・")}）`);
+    for (const k of ["simulations", "questionSimulations", "simPresets", "daimon", "parent", "media"])
+      if (p[k] !== undefined) err(file, `${k} は③④の問題には書かない`);
+    const specs = checkGraphs(file, "", p.graphs);
+    checkWalk(file, "guide", p.guide, specs);
+    checkJissenBody(file, p, "", specs);
+    if (!p.practice || typeof p.practice !== "object") {
+      err(file, "practice（④実践演習の類題）がない");
+      continue;
+    }
+    for (const k of Object.keys(p.practice))
+      if (!JISSEN_PRACTICE_KEYS.includes(k)) err(file, `practice.${k} は書けない（${JISSEN_PRACTICE_KEYS.join(" / ")}）`);
+    for (const k of ["title", "experiment"]) if (p.practice[k] !== undefined) str(file, p.practice, k, `practice.${k}`);
+    const pspecs = p.practice.graphs !== undefined ? checkGraphs(file, "practice.", p.practice.graphs) : specs;
+    checkJissenBody(file, { leadGraphs: p.leadGraphs, ...p.practice }, "practice.", pspecs);
+    if (p.practice.lead === p.lead) err(file, "practice.lead が③（もとの lead）と同じ。題材や数値を変える");
+  }
+}
+
 if (errors.length) {
   console.error(`問題データに ${errors.length} 件の不備があります:\n` + errors.map((e) => `  - ${e}`).join("\n"));
   process.exit(1);
 }
 const per = SUBJECTS.map((subj) => `${subj.name} ${SIMS.filter((x) => x.subject === subj.key).length}`).join("・");
-console.log(`OK: ${total} 問（一覧 ${total - parents.length}・類似問題 ${parents.length}）、シミュレーション ${sims.size} 種類（${per}）`);
+console.log(
+  `OK: ${total} 問（一覧 ${total - parents.length}・類似問題 ${parents.length}）、実践 ${jissenTotal} 問、シミュレーション ${sims.size} 種類（${per}）`,
+);

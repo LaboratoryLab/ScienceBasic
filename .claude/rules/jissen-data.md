@@ -1,0 +1,31 @@
+---
+paths:
+  - "data/bio-jissen/**"
+  - "js/graph.js"
+---
+
+# ③実践解説・④実践演習（data/bio-jissen/・js/graph.js）のルール
+
+①②の問題データのルール（problem-data.md）のうち、形式・本文の記法・正解の散らし方・`number` の書き方・オリジナルであること・`source` は同じ。違うところだけ書く。
+
+## 形式
+
+- 1問1ファイル、`data/bio-jissen/<id>.json`。一覧は `index.json` の `files` の順。id は①②の問題とも重複させない（記録が混ざる）。
+- ファイル直下が③実践解説（`#jk-<id>`、記録 `lesson:<id>`）、`practice` が④実践演習の類題（`#je-<id>`、記録 `<id>`）。③と④は1対1。
+- 必須：`id` `title` `unit` `skills` `experiment` `source` `difficulty` `graphs` `leadGraphs` `guide` `lead` `questions` `commentary` `practice`。`simulations` `daimon` `parent` `media` は書かない。
+- `skills` は読み取りの型の番号（`js/subjects.js` の `jissen.skills`）。1問に複数書いてよい。
+- `practice` に書けるのは `title` `experiment` `graphs` `leadGraphs` `lead` `questions` `commentary` `points`。`guide` は③だけ。
+
+## グラフ（graphs）
+
+- `{ id, title, kind, x, y, series }`。kind は `line`・`scatter`・`bar`・`hist`。軸は `{ label, min, max, step, minor }`（bar の横軸は `categories`）。系列は `{ name, points: [[x, y]...] }`（bar・hist は `values`）。`ref: true` は灰色の破線の参考線。
+- 値はすべてオリジナル。読み取らせる値は主な目盛りか `minor` の細い線の上に置く（スマホで読めるように）。目盛りは1軸12本まで。
+- 図はコードで描く（SVG）。画像ファイルは使わない。文字は12px以上（描き手が幅に合わせて描き直す）。
+- `leadGraphs` はリード文の下に出す図。2〜3枚は軸をそろえて縦に、4枚以上は2列に並ぶ。問の中に出す図は `questions[].graphs`。
+- 仮説から結果のグラフを選ぶ問は `choiceGraphs: { base, options: [{ series }] }`（`choices` は書かない）。base に参考線を入れ、各選択肢の系列を足す。
+
+## 段階的な解説
+
+- `guide`（③の「グラフの読み方」）：答えを言わずに、軸・凡例・線の追い方・比べ方を1段階ずつ示す。
+- `questions[].walkthrough`（全問に必須）：解答後に出る「グラフで確かめる」。1段階に1つの読み取りを書き、`marks` で強調する（`series`・`vline`・`hline`・`point`・`xband`・`yband`・`line`・`text`・`bar`）。誤りの選択肢がグラフのどこで否定されるかも段階に入れる。
+- 各段階の `graphs` は省くと前の段階と同じ。`marks` の `graph` は省くとその段階の最初のグラフ。`point` の y を省くときは系列の測定点にする（検証される）。
