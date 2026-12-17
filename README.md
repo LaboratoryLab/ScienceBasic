@@ -234,5 +234,5 @@ node scripts/smoke-sims.mjs   # 全シミュレーションの操作を自動で
 
 - `CLAUDE.md`：プロジェクトの概要・構成・起動方法だけを書いています。
 - `.claude/rules/`：問題データ（`data/`）、シミュレーション（`js/sims/`）、画面（`js/app.js`・`css/`・`index.html`）、③④の問題とグラフ（`data/bio-jissen/`・`js/graph.js`）を編集するときだけ読まれる規約。
-- `.claude/skills/`：「問題を追加する」「シミュレーションを追加する」の手順。
+- `.claude/skills/`：「問題を追加する」「シミュレーションを追加する」「③④の問題を追加する」の手順。
 - `.claude/settings.json`：ファイルを編集するたびに、整形（prettier があれば）・構文チェック・問題データの検証を自動で行うフック。
