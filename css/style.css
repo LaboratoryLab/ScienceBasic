@@ -926,13 +926,14 @@ body.sim-open {
   height: auto;
 }
 
-/* 段階的な解説：グラフ → 説明 → 前へ・次へ */
+/* 段階的な解説：説明 → 前へ・次へ → グラフ（説明を読んでからグラフを見る。スマホでもボタンの位置がほぼ動かない） */
 .walkthrough .wt-text {
-  margin: 8px 2px 4px;
-  min-height: 3.5em;
+  margin: 4px 2px 6px;
+  min-height: 4.8em;
 }
 
 .wt-nav {
+  margin-bottom: 6px;
   display: flex;
   align-items: center;
   justify-content: space-between;

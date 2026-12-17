@@ -384,13 +384,13 @@ export function mountWalkthrough(el, specs, steps, { title = "グラフで確か
   box.className = "graph-box walkthrough";
   box.innerHTML = `
     <div class="graph-head"><span class="graph-title">${escapeHtml(title)}</span></div>
-    <div class="wt-graphs"></div>
     <div class="wt-text" aria-live="polite"></div>
     <div class="wt-nav">
       <button class="btn secondary small" type="button" data-wt="prev">◀ 前へ</button>
       <span class="wt-count"></span>
       <button class="btn small" type="button" data-wt="next">次へ ▶</button>
-    </div>`;
+    </div>
+    <div class="wt-graphs"></div>`;
   box.querySelector(".graph-head").appendChild(zoomButton(box));
   el.appendChild(box);
   const graphsOf = (k) => {
