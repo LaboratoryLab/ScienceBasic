@@ -11,8 +11,19 @@
       "id": "g1",
       "title": "図1 血糖濃度の変化",
       "kind": "line",
-      "x": { "label": "飲み物を飲んでからの時間（分）", "min": 0, "max": 180, "step": 30 },
-      "y": { "label": "血糖濃度（mg/100 mL）", "min": 0, "max": 280, "step": 40, "minor": 20 },
+      "x": {
+        "label": "飲み物を飲んでからの時間（分）",
+        "min": 0,
+        "max": 180,
+        "step": 30
+      },
+      "y": {
+        "label": "血糖濃度（mg/100 mL）",
+        "min": 0,
+        "max": 280,
+        "step": 40,
+        "minor": 20
+      },
       "series": [
         {
           "name": "人X",
@@ -44,8 +55,19 @@
       "id": "g2",
       "title": "図2 インスリン濃度の変化",
       "kind": "line",
-      "x": { "label": "飲み物を飲んでからの時間（分）", "min": 0, "max": 180, "step": 30 },
-      "y": { "label": "インスリン濃度（相対値）", "min": 0, "max": 50, "step": 10, "minor": 5 },
+      "x": {
+        "label": "飲み物を飲んでからの時間（分）",
+        "min": 0,
+        "max": 180,
+        "step": 30
+      },
+      "y": {
+        "label": "インスリン濃度（相対値）",
+        "min": 0,
+        "max": 50,
+        "step": 10,
+        "minor": 5
+      },
       "series": [
         {
           "name": "人X",
@@ -77,8 +99,19 @@
       "id": "g3",
       "title": "人Zのインスリン濃度（仮説から考えた変化）",
       "kind": "line",
-      "x": { "label": "飲み物を飲んでからの時間（分）", "min": 0, "max": 180, "step": 30 },
-      "y": { "label": "インスリン濃度（相対値）", "min": 0, "max": 50, "step": 10, "minor": 5 },
+      "x": {
+        "label": "飲み物を飲んでからの時間（分）",
+        "min": 0,
+        "max": 180,
+        "step": 30
+      },
+      "y": {
+        "label": "インスリン濃度（相対値）",
+        "min": 0,
+        "max": 50,
+        "step": 10,
+        "minor": 5
+      },
       "series": [
         {
           "name": "人X",
@@ -119,22 +152,48 @@
     },
     {
       "marks": [
-        { "graph": "g1", "type": "series", "name": "人X" },
-        { "graph": "g2", "type": "series", "name": "人X" }
+        {
+          "graph": "g1",
+          "type": "series",
+          "name": "人X"
+        },
+        {
+          "graph": "g2",
+          "type": "series",
+          "name": "人X"
+        }
       ],
       "text": "次に、線を1本ずつ見ます。人Xだけを追うと、どの時刻で山になり、そのあとどこまで下がるかがわかります。"
     },
     {
       "marks": [
-        { "graph": "g1", "type": "series", "name": "人Y" },
-        { "graph": "g2", "type": "series", "name": "人Y" }
+        {
+          "graph": "g1",
+          "type": "series",
+          "name": "人Y"
+        },
+        {
+          "graph": "g2",
+          "type": "series",
+          "name": "人Y"
+        }
       ],
       "text": "人Yも同じように追います。山の「高さ」と「時刻」、山のあと元の値にもどるかどうかを、人Xと比べながら読みましょう。"
     },
     {
       "marks": [
-        { "graph": "g1", "type": "vline", "x": 30, "label": "30分" },
-        { "graph": "g2", "type": "vline", "x": 30, "label": "30分" }
+        {
+          "graph": "g1",
+          "type": "vline",
+          "x": 30,
+          "label": "30分"
+        },
+        {
+          "graph": "g2",
+          "type": "vline",
+          "x": 30,
+          "label": "30分"
+        }
       ],
       "text": "最後に、同じ時刻で2つの図を見比べます。血糖濃度とインスリン濃度の山が同じ時刻にあるか、ずれているかがグラフ読み取りのポイントです。"
     }
@@ -147,58 +206,129 @@
       "prompt": "図1・図2から読み取れることとして最も適当なものを、次の①〜④のうちから一つ選べ。",
       "choices": [
         "Xの血糖濃度が最も高くなるのは、Xのインスリン濃度が最も高くなるより後である。",
-        "Yは、インスリン濃度の最大値がXより小さく、血糖濃度が飲む前の値にもどるのがXより遅い。",
+        "Yは、インスリン濃度の最大値がXより小さく、180分までに血糖濃度が飲む前の値にもどらない。",
         "Yのインスリン濃度は、測定したすべての時刻でXより低い。",
-        "飲んでから60分後には、XもYも血糖濃度が下がり始めている。"
+        "飲んでから60分後の血糖濃度は、XもYも30分後より低くなっている。"
       ],
       "answer": [2],
-      "explanation": "Yのインスリン濃度の最大値は15で、Xの最大値40より小さい。Xの血糖濃度は90分で飲む前の値（100）にもどるが、Yは180分でも160で、まだもどっていない（②が正しい）。\n①：Xは血糖濃度もインスリン濃度も30分で最大になり、山の時刻は同じ。③：90分以降はYのほうがXより高い（90分でYは15、Xは12）。④：Yの血糖濃度は60分で最大になったところで、下がり始めるのはそのあと。",
+      "explanation": "Yのインスリン濃度の最大値は15で、Xの最大値40より小さい。Xの血糖濃度は90分で飲む前の値（100）にもどるが、Yは180分でも160で、まだもどっていない（②が正しい）。\n①：Xは血糖濃度もインスリン濃度も30分で最大になり、山の時刻は同じ。③：90分以降はYのほうがXより高い（90分でYは15、Xは12）。④：Xは30分後の160から60分後の120に下がっているが、Yは30分後の180から60分後の240に上がっている。",
       "walkthrough": [
         {
           "graphs": ["g1", "g2"],
           "marks": [
-            { "graph": "g1", "type": "point", "series": "人X", "x": 30 },
-            { "graph": "g2", "type": "point", "series": "人X", "x": 30 },
-            { "graph": "g1", "type": "vline", "x": 30 },
-            { "graph": "g2", "type": "vline", "x": 30 }
+            {
+              "graph": "g1",
+              "type": "point",
+              "series": "人X",
+              "x": 30
+            },
+            {
+              "graph": "g2",
+              "type": "point",
+              "series": "人X",
+              "x": 30
+            },
+            {
+              "graph": "g1",
+              "type": "vline",
+              "x": 30
+            },
+            {
+              "graph": "g2",
+              "type": "vline",
+              "x": 30
+            }
           ],
           "text": "Xは、血糖濃度（160）もインスリン濃度（40）も30分で最大です。山の時刻は同じなので、①は誤りです。"
         },
         {
           "graphs": ["g2"],
           "marks": [
-            { "type": "series", "name": "人Y" },
-            { "type": "point", "series": "人Y", "x": 60 },
-            { "type": "hline", "y": 40, "label": "Xの最大値 40" }
+            {
+              "type": "series",
+              "name": "人Y"
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 60
+            },
+            {
+              "type": "hline",
+              "y": 40,
+              "label": "Xの最大値 40"
+            }
           ],
           "text": "Yのインスリン濃度は60〜90分の15が最大で、Xの最大値40よりずっと小さい値です。"
         },
         {
           "graphs": ["g2"],
           "marks": [
-            { "type": "xband", "from": 90, "to": 180, "label": "Yのほうが高い" },
-            { "type": "point", "series": "人Y", "x": 90 },
-            { "type": "point", "series": "人X", "x": 90 }
+            {
+              "type": "xband",
+              "from": 90,
+              "to": 180,
+              "label": "Yのほうが高い"
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 90
+            },
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 90
+            }
           ],
           "text": "90分以降は、Yのインスリン濃度のほうがXより高くなっています。「すべての時刻でXより低い」という③は誤りです。"
         },
         {
           "graphs": ["g1"],
           "marks": [
-            { "type": "hline", "y": 100, "label": "飲む前の値" },
-            { "type": "point", "series": "人X", "x": 90 },
-            { "type": "point", "series": "人Y", "x": 180 }
+            {
+              "type": "hline",
+              "y": 100,
+              "label": "飲む前の値"
+            },
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 90
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 180
+            }
           ],
           "text": "Xの血糖濃度は90分で飲む前の値（100）にもどりますが、Yは180分でも160で、まだもどっていません。したがって②が正しい。"
         },
         {
           "graphs": ["g1"],
           "marks": [
-            { "type": "series", "name": "人Y" },
-            { "type": "point", "series": "人Y", "x": 60 },
-            { "type": "vline", "x": 60 }
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 30
+            },
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 60
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 30
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 60
+            }
           ],
-          "text": "Yの血糖濃度は60分で最大（240）になったところで、下がり始めるのは60分より後です。④は誤りです。"
+          "text": "Xの血糖濃度は30分後の160から60分後の120に下がっていますが、Yは30分後の180から60分後の240に上がっています。④は誤りです。"
         }
       ]
     },
@@ -219,21 +349,48 @@
       "walkthrough": [
         {
           "graphs": ["g1"],
-          "marks": [{ "type": "vline", "x": 60, "label": "60分" }],
+          "marks": [
+            {
+              "type": "vline",
+              "x": 60,
+              "label": "60分"
+            }
+          ],
           "text": "横軸の60分の位置に、縦の補助線を引きます。"
         },
         {
           "marks": [
-            { "type": "vline", "x": 60 },
-            { "type": "point", "series": "人Y", "x": 60 },
-            { "type": "point", "series": "人X", "x": 60 }
+            {
+              "type": "vline",
+              "x": 60
+            },
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 60
+            },
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 60
+            }
           ],
           "text": "補助線と2本の線が交わる点から、横に縦軸までたどって値を読みます。Yは240、Xは120です。"
         },
         {
           "marks": [
-            { "type": "point", "series": "人Y", "x": 60, "label": "240" },
-            { "type": "point", "series": "人X", "x": 60, "label": "120" }
+            {
+              "type": "point",
+              "series": "人Y",
+              "x": 60,
+              "label": "240"
+            },
+            {
+              "type": "point",
+              "series": "人X",
+              "x": 60,
+              "label": "120"
+            }
           ],
           "text": "240 ÷ 120 ＝ 2.0 で、2.0倍です。点が目盛りの線のどこにあるか（ここでは20ごとの細い線）を確かめてから読むと、読み取りの誤りが減ります。"
         }
@@ -246,8 +403,18 @@
       "choiceGraphs": {
         "base": {
           "kind": "line",
-          "x": { "label": "時間（分）", "min": 0, "max": 180, "step": 30 },
-          "y": { "label": "インスリン濃度", "min": 0, "max": 50, "step": 10 },
+          "x": {
+            "label": "時間（分）",
+            "min": 0,
+            "max": 180,
+            "step": 30
+          },
+          "y": {
+            "label": "インスリン濃度",
+            "min": 0,
+            "max": 50,
+            "step": 10
+          },
           "series": [
             {
               "name": "X",
@@ -341,20 +508,41 @@
         {
           "graphs": ["g1"],
           "marks": [
-            { "type": "series", "name": "人Y" },
-            { "type": "xband", "from": 60, "to": 180, "label": "高い状態が続く" }
+            {
+              "type": "series",
+              "name": "人Y"
+            },
+            {
+              "type": "xband",
+              "from": 60,
+              "to": 180,
+              "label": "高い状態が続く"
+            }
           ],
           "text": "まず問題の条件を確かめます。Zの血糖濃度は、図1のYのように高い状態が続きます。"
         },
         {
           "graphs": ["g3"],
-          "marks": [{ "type": "series", "name": "人X" }],
+          "marks": [
+            {
+              "type": "series",
+              "name": "人X"
+            }
+          ],
           "text": "健康なXでは、インスリンが分泌されて血糖濃度が下がると、インスリン濃度も下がります（灰色の破線）。血糖濃度が高いことがインスリンを分泌させる合図だからです。"
         },
         {
           "marks": [
-            { "type": "series", "name": "人Z" },
-            { "type": "xband", "from": 60, "to": 180, "label": "Xより高い" }
+            {
+              "type": "series",
+              "name": "人Z"
+            },
+            {
+              "type": "xband",
+              "from": 60,
+              "to": 180,
+              "label": "Xより高い"
+            }
           ],
           "text": "Zは分泌するはたらきが正常なので、血糖濃度が高いあいだは分泌が続きます。細胞が反応しにくく血糖濃度が下がらないため、インスリン濃度はXより高い状態が長く続きます。これが③です。"
         },
@@ -379,8 +567,19 @@
         "id": "g1",
         "title": "図1 血糖濃度の変化",
         "kind": "line",
-        "x": { "label": "注射してからの時間（分）", "min": 0, "max": 120, "step": 20 },
-        "y": { "label": "血糖濃度（mg/100 mL）", "min": 0, "max": 320, "step": 40, "minor": 20 },
+        "x": {
+          "label": "注射してからの時間（分）",
+          "min": 0,
+          "max": 120,
+          "step": 20
+        },
+        "y": {
+          "label": "血糖濃度（mg/100 mL）",
+          "min": 0,
+          "max": 320,
+          "step": 40,
+          "minor": 20
+        },
         "series": [
           {
             "name": "ラットP",
@@ -412,8 +611,19 @@
         "id": "g2",
         "title": "図2 インスリン濃度の変化",
         "kind": "line",
-        "x": { "label": "注射してからの時間（分）", "min": 0, "max": 120, "step": 20 },
-        "y": { "label": "インスリン濃度（相対値）", "min": 0, "max": 60, "step": 10, "minor": 5 },
+        "x": {
+          "label": "注射してからの時間（分）",
+          "min": 0,
+          "max": 120,
+          "step": 20
+        },
+        "y": {
+          "label": "インスリン濃度（相対値）",
+          "min": 0,
+          "max": 60,
+          "step": 10,
+          "minor": 5
+        },
         "series": [
           {
             "name": "ラットP",
@@ -445,8 +655,19 @@
         "id": "g3",
         "title": "ラットRの血糖濃度（仮説から考えた変化）",
         "kind": "line",
-        "x": { "label": "注射してからの時間（分）", "min": 0, "max": 120, "step": 20 },
-        "y": { "label": "血糖濃度（mg/100 mL）", "min": 0, "max": 320, "step": 40, "minor": 20 },
+        "x": {
+          "label": "注射してからの時間（分）",
+          "min": 0,
+          "max": 120,
+          "step": 20
+        },
+        "y": {
+          "label": "血糖濃度（mg/100 mL）",
+          "min": 0,
+          "max": 320,
+          "step": 40,
+          "minor": 20
+        },
         "series": [
           {
             "name": "ラットP",
@@ -494,35 +715,84 @@
           {
             "graphs": ["g1", "g2"],
             "marks": [
-              { "graph": "g1", "type": "point", "series": "ラットP", "x": 20 },
-              { "graph": "g2", "type": "point", "series": "ラットP", "x": 20 },
-              { "graph": "g1", "type": "vline", "x": 20 },
-              { "graph": "g2", "type": "vline", "x": 20 }
+              {
+                "graph": "g1",
+                "type": "point",
+                "series": "ラットP",
+                "x": 20
+              },
+              {
+                "graph": "g2",
+                "type": "point",
+                "series": "ラットP",
+                "x": 20
+              },
+              {
+                "graph": "g1",
+                "type": "vline",
+                "x": 20
+              },
+              {
+                "graph": "g2",
+                "type": "vline",
+                "x": 20
+              }
             ],
             "text": "Pは、血糖濃度（180）もインスリン濃度（48）も20分で最大です。山の時刻は同じなので、①は誤りです。"
           },
           {
             "graphs": ["g1"],
             "marks": [
-              { "type": "series", "name": "ラットQ" },
-              { "type": "point", "series": "ラットQ", "x": 120 },
-              { "type": "hline", "y": 100, "label": "注射前の値" }
+              {
+                "type": "series",
+                "name": "ラットQ"
+              },
+              {
+                "type": "point",
+                "series": "ラットQ",
+                "x": 120
+              },
+              {
+                "type": "hline",
+                "y": 100,
+                "label": "注射前の値"
+              }
             ],
             "text": "Qの血糖濃度は40分の280から下がっていきますが、120分でも200で、注射前の100にはもどっていません。②は誤りです。"
           },
           {
             "graphs": ["g2"],
             "marks": [
-              { "type": "point", "series": "ラットQ", "x": 60 },
-              { "type": "hline", "y": 24, "label": "Pの最大値の半分 24" }
+              {
+                "type": "point",
+                "series": "ラットQ",
+                "x": 60
+              },
+              {
+                "type": "hline",
+                "y": 24,
+                "label": "Pの最大値の半分 24"
+              }
             ],
             "text": "Qのインスリン濃度の最大値は60分の22です。Pの最大値48の半分は24なので、22はそれより小さく、③は誤りです。"
           },
           {
             "graphs": ["g1", "g2"],
             "marks": [
-              { "graph": "g1", "type": "xband", "from": 60, "to": 120, "label": "Qが高い" },
-              { "graph": "g2", "type": "xband", "from": 60, "to": 120, "label": "Qが高い" }
+              {
+                "graph": "g1",
+                "type": "xband",
+                "from": 60,
+                "to": 120,
+                "label": "Qが高い"
+              },
+              {
+                "graph": "g2",
+                "type": "xband",
+                "from": 60,
+                "to": 120,
+                "label": "Qが高い"
+              }
             ],
             "text": "60分以降は、図1（血糖濃度）でも図2（インスリン濃度）でもQの線がPより上にあります。したがって④が正しい。"
           }
@@ -545,21 +815,48 @@
         "walkthrough": [
           {
             "graphs": ["g1"],
-            "marks": [{ "type": "vline", "x": 80, "label": "80分" }],
+            "marks": [
+              {
+                "type": "vline",
+                "x": 80,
+                "label": "80分"
+              }
+            ],
             "text": "横軸の80分の位置に、縦の補助線を引きます。"
           },
           {
             "marks": [
-              { "type": "vline", "x": 80 },
-              { "type": "point", "series": "ラットQ", "x": 80 },
-              { "type": "point", "series": "ラットP", "x": 80 }
+              {
+                "type": "vline",
+                "x": 80
+              },
+              {
+                "type": "point",
+                "series": "ラットQ",
+                "x": 80
+              },
+              {
+                "type": "point",
+                "series": "ラットP",
+                "x": 80
+              }
             ],
             "text": "交わる点から横に縦軸までたどると、Qは240、Pは100です。"
           },
           {
             "marks": [
-              { "type": "point", "series": "ラットQ", "x": 80, "label": "240" },
-              { "type": "point", "series": "ラットP", "x": 80, "label": "100" }
+              {
+                "type": "point",
+                "series": "ラットQ",
+                "x": 80,
+                "label": "240"
+              },
+              {
+                "type": "point",
+                "series": "ラットP",
+                "x": 80,
+                "label": "100"
+              }
             ],
             "text": "240 ÷ 100 ＝ 2.4 で、2.4倍です。"
           }
@@ -572,8 +869,18 @@
         "choiceGraphs": {
           "base": {
             "kind": "line",
-            "x": { "label": "時間（分）", "min": 0, "max": 120, "step": 20 },
-            "y": { "label": "血糖濃度", "min": 0, "max": 320, "step": 40 },
+            "x": {
+              "label": "時間（分）",
+              "min": 0,
+              "max": 120,
+              "step": 20
+            },
+            "y": {
+              "label": "血糖濃度",
+              "min": 0,
+              "max": 320,
+              "step": 40
+            },
             "series": [
               {
                 "name": "P",
@@ -667,22 +974,45 @@
           {
             "graphs": ["g3"],
             "marks": [
-              { "type": "series", "name": "ラットP" },
-              { "type": "xband", "from": 0, "to": 20, "label": "分泌が始まる" }
+              {
+                "type": "series",
+                "name": "ラットP"
+              },
+              {
+                "type": "xband",
+                "from": 0,
+                "to": 20,
+                "label": "分泌が始まる"
+              }
             ],
             "text": "正常なPでは、注射してすぐにインスリンが分泌されるので、血糖濃度は20分で山になり、そのあと下がります（灰色の破線）。"
           },
           {
             "marks": [
-              { "type": "series", "name": "ラットR" },
-              { "type": "xband", "from": 20, "to": 40, "label": "まだ上がる" }
+              {
+                "type": "series",
+                "name": "ラットR"
+              },
+              {
+                "type": "xband",
+                "from": 20,
+                "to": 40,
+                "label": "まだ上がる"
+              }
             ],
             "text": "Rは分泌が始まるのが遅れるので、そのあいだも血糖濃度は上がり続けます。山はPより高く、時刻も遅くなります。"
           },
           {
             "marks": [
-              { "type": "series", "name": "ラットR" },
-              { "type": "point", "series": "ラットR", "x": 120 }
+              {
+                "type": "series",
+                "name": "ラットR"
+              },
+              {
+                "type": "point",
+                "series": "ラットR",
+                "x": 120
+              }
             ],
             "text": "分泌される量は正常なので、分泌が始まれば血糖濃度は下がり、やがて注射前の値（100）にもどります。これが②です。"
           },
