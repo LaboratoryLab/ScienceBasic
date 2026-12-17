@@ -100,7 +100,7 @@ export function valueAt(s, x) {
 //   marks …… 強調する印（段階的な解説）
 //   left  …… 左の余白（縦に並べたグラフの軸をそろえるとき）
 //   mini  …… 選択肢の小さなグラフ（目盛りの数字を省き、軸の名前だけ出す）
-export function graphSvg(g, width, { marks = [], left = null, mini = false } = {}) {
+export function graphSvg(g, width, { marks = [], left = null, mini = false, maxPlot = 260 } = {}) {
   width = Math.max(150, Math.round(width));
   const W = width;
   const L = left ?? leftNeed(g, mini);
@@ -148,7 +148,8 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false } = {
   const T = top + 6;
   const xLabelH = g.x.label ? FS_SMALL + 6 : 0;
   const tickH = mini ? 4 : FS + 8;
-  const plotH = mini ? Math.max(70, Math.round(width * 0.42)) : Math.max(120, Math.round((W - L - R) * 0.5));
+  // PCの広い画面でも縦に伸びすぎないよう、描画域の高さに上限をつける（「大きく表示」では上限を広げる）
+  const plotH = mini ? Math.max(70, Math.round(width * 0.42)) : Math.min(maxPlot, Math.max(120, Math.round((W - L - R) * 0.5)));
   const B = T + plotH;
   const H = B + tickH + xLabelH + 8;
   const PW = W - L - R;
@@ -334,14 +335,19 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
     const cw = cols === 2 ? (w - gap) / 2 : w;
     // 縦に並べるグラフは左の余白（＝縦軸の位置）をそろえる
     const left = cols === 1 && list.length > 1 ? Math.max(...list.map((g) => leftNeed(g, mini))) : null;
+    // 「大きく表示」の中では画面の高さに合わせて上限を広げる
+    const full = el.closest(".graph-box.full");
+    const rows = cols === 2 ? Math.ceil(list.length / 2) : list.length;
+    const maxPlot = full ? Math.max(260, Math.round((window.innerHeight - 140) / rows) - 90) : 260;
     el.innerHTML = list
       .map((g, i) => {
         const own = typeof ids[i] === "string" ? marks.filter((m) => (m.graph ?? ids[0]) === ids[i]) : [];
-        return `<div class="graph-cell">${graphSvg(g, cw, { marks: own, left, mini })}</div>`;
+        return `<div class="graph-cell">${graphSvg(g, cw, { marks: own, left, mini, maxPlot })}</div>`;
       })
       .join("");
   };
   draw();
+  el.redraw = draw;
   let last = el.clientWidth;
   const ro =
     typeof ResizeObserver !== "undefined"
@@ -367,6 +373,8 @@ export function zoomButton(box) {
     document.body.classList.toggle("sim-open", on);
     zoom.textContent = on ? "✕ 閉じる" : "⤢ 大きく表示";
     zoom.setAttribute("aria-pressed", String(on));
+    // 幅が変わらなくても高さの上限が変わるので描き直す
+    box.querySelectorAll(".graph-set").forEach((s) => s.redraw && s.redraw());
     if (!on) box.scrollIntoView({ block: "nearest" });
   };
   zoom.addEventListener("click", () => setFull(!box.classList.contains("full")));
