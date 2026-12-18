@@ -1163,6 +1163,10 @@ body.sim-open {
   font-size: 1.05rem;
 }
 
+.gl-meaning-box > :last-child {
+  margin-bottom: 0;
+}
+
 .gl-fig {
   margin: 16px 0;
   padding: 10px;
@@ -1200,6 +1204,11 @@ body.sim-open {
 
 .gl-conf p {
   margin: 0.3em 0;
+}
+
+/* 比べる表の行見出し（「ある分子」など）がスマホ幅で1〜2字ずつに折れないようにする */
+.gl-conf table.data tbody th {
+  min-width: 5em;
 }
 
 .gl-links {
