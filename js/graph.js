@@ -262,7 +262,12 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 //   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
 function drawMarks(marks, c) {
   const { g, xs, ys, catX, L, R, T, B, W, bands, fore } = c;
-  const lab = (x, y, s, anchor = "start") => fore.push(txt(x, y, s, { fs: FS_SMALL, color: HL, weight: 700, anchor, halo: true }));
+  // 文字は印を描き終えてから置く。点の文字を先に置き、補助線・範囲の文字はそれと重ならない側へ回す。
+  const wanted = [];
+  //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
+  const dots = []; // 丸で囲んだ点。ほかの点の文字は、その点のすぐ横に置かない（どちらの点の値か分からなくなる）
+  const lab = (x, y, s, anchor = "start", alts = [], rank = 2, dot = null) =>
+    wanted.push({ cands: [{ x, y, anchor }, ...alts], s, rank, dot });
   for (const m of marks) {
     if (m.type === "vline") {
       const x = g.x.categories ? catX(m.x) : xs(m.x);
@@ -271,7 +276,18 @@ function drawMarks(marks, c) {
     } else if (m.type === "hline") {
       const y = ys(m.y);
       fore.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
-      if (m.label) lab(W - R - 2, y - 5, m.label, "end");
+      if (m.label)
+        lab(
+          W - R - 2,
+          y - 5,
+          m.label,
+          "end",
+          [
+            { x: L + 6, y: y - 5, anchor: "start" },
+            { x: W - R - 2, y: y + 15, anchor: "end" },
+          ],
+          1,
+        );
     } else if (m.type === "xband") {
       const x0 = xs(m.from);
       const x1 = xs(m.to);
@@ -281,7 +297,7 @@ function drawMarks(marks, c) {
       const y0 = ys(m.to);
       const y1 = ys(m.from);
       bands.push(`<rect x="${L}" y="${y0}" width="${W - R - L}" height="${y1 - y0}" fill="${BAND}"/>`);
-      if (m.label) lab(L + 6, y0 + 14, m.label);
+      if (m.label) lab(L + 6, y0 + 14, m.label, "start", [{ x: W - R - 6, y: y0 + 14, anchor: "end" }], 1);
     } else if (m.type === "point") {
       const s = g.series.find((x) => x.name === m.series);
       const yv = m.y ?? (s ? valueAt(s, m.x) : undefined);
@@ -291,11 +307,28 @@ function drawMarks(marks, c) {
       fore.push(`<line x1="${L}" y1="${y}" x2="${x}" y2="${y}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<line x1="${x}" y1="${y}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HL}" stroke-width="2.2"/>`);
+      const dot = { x0: x - 40, x1: x + 40, y0: y - 9, y1: y + 9 };
+      dots.push(dot);
       const text = m.label ?? fmt(yv);
       // 点のそばに系列の名前がもう出ている（label: true）なら、同じ名前は重ねて書かない
       if (!(s && s.label && text === s.name)) {
         const right = x < W - 70;
-        lab(right ? x + 11 : x - 11, y - 9, text, right ? "start" : "end");
+        const r = { x: x + 11, anchor: "start" };
+        const l = { x: x - 11, anchor: "end" };
+        const [a, b] = right ? [r, l] : [l, r];
+        lab(
+          a.x,
+          y - 9,
+          text,
+          a.anchor,
+          [
+            { ...a, y: y + 20 },
+            { ...b, y: y - 9 },
+            { ...b, y: y + 20 },
+          ],
+          0,
+          dot,
+        );
       }
     } else if (m.type === "line") {
       const [x0, y0] = m.from;
@@ -319,6 +352,43 @@ function drawMarks(marks, c) {
       fore.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="none" stroke="${HL}" stroke-width="2.2" rx="3"/>`);
       if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
     }
+  }
+  // 線の右端に出す系列の名前（label: true）も、印の文字がよける
+  for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
+    const p = s.points[s.points.length - 1];
+    const x = xs(p[0]) - 4;
+    const y = ys(p[1]) - 8;
+    dots.push({ x0: x - textWidth(s.name, FS_SMALL), x1: x, y0: y - FS_SMALL, y1: y + 3 });
+  }
+  placeLabels(wanted, dots, { L, R, T, B, W, fore });
+}
+
+// 印の文字を置く。はみ出す文字は枠の内側へ寄せ、候補のうち先に置いた文字と重ならないもの（なければ重なりの最も小さいもの）を選ぶ。
+function placeLabels(wanted, dots, { L, R, T, B, W, fore }) {
+  const placed = [];
+  const boxOf = (cd, s) => {
+    const w = textWidth(s, FS_SMALL);
+    const raw = cd.anchor === "end" ? cd.x - w : cd.anchor === "middle" ? cd.x - w / 2 : cd.x;
+    const x0 = Math.max(L + 2, Math.min(raw, W - R - 2 - w)); // 枠の内側へ寄せる
+    return { x0, x1: x0 + w, y0: cd.y - FS_SMALL, y1: cd.y + 3, dx: x0 - raw };
+  };
+  const hit = (a, b) => a.x0 < b.x1 + 2 && b.x0 < a.x1 + 2 && a.y0 < b.y1 + 1 && b.y0 < a.y1 + 1;
+  const inside = (b) => b.y0 >= T - 12 && b.y1 <= B + 2; // 上は描画域の上の余白（凡例との間）まで使ってよい
+  const area = (a, b) =>
+    Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+  const order = [0, 1, 2].flatMap((r) => wanted.filter((w) => w.rank === r));
+  for (const w of order) {
+    const boxes = w.cands.map((cd) => boxOf(cd, w.s));
+    const others = [...placed, ...dots.filter((d) => d !== w.dot)];
+    let k = boxes.findIndex((b) => inside(b) && !others.some((p) => hit(p, b)));
+    if (k < 0) {
+      const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
+      k = cost.indexOf(Math.min(...cost));
+    }
+    const b = boxes[k];
+    placed.push(b);
+    const cd = w.cands[k];
+    fore.push(txt(cd.x + b.dx, cd.y, w.s, { fs: FS_SMALL, color: HL, weight: 700, anchor: cd.anchor, halo: true }));
   }
 }
 
