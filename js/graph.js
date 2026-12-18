@@ -351,6 +351,9 @@ function drawMarks(marks, c) {
       bands.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="${BAND}"/>`);
       if (m.label)
         lab((x0 + x1) / 2, T + 13, m.label, "middle", [
+          // 真ん中の上に置けないとき（点の文字や線があるなど）：範囲の上の右端・左端、下の真ん中、まん中
+          { x: x1 - 4, y: T + 13, anchor: "end" },
+          { x: x0 + 4, y: T + 13, anchor: "start" },
           { x: (x0 + x1) / 2, y: B - 6, anchor: "middle" },
           { x: (x0 + x1) / 2, y: (T + B) / 2 + 5, anchor: "middle" },
         ]);
