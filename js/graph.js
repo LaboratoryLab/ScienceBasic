@@ -293,11 +293,13 @@ function drawMarks(marks, c) {
   const wanted = [];
   //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
   const dots = []; // 丸で囲んだ点。ほかの点の文字は、その点のすぐ横に置かない（どちらの点の値か分からなくなる）
+  const guides = []; // 縦・横の補助線（文字はこれも横切らない）
   const lab = (x, y, s, anchor = "start", alts = [], rank = 2, dot = null) =>
     wanted.push({ cands: [{ x, y, anchor }, ...alts], s, rank, dot });
   for (const m of marks) {
     if (m.type === "vline") {
       const x = g.x.categories ? catX(m.x) : xs(m.x);
+      guides.push([x, T, x, B]);
       fore.push(`<line x1="${x}" y1="${T}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
       if (m.label) {
         const right = x <= W - 80;
@@ -307,6 +309,7 @@ function drawMarks(marks, c) {
       }
     } else if (m.type === "hline") {
       const y = ys(m.y);
+      guides.push([L, y, W - R, y]);
       fore.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
       if (m.label)
         lab(
@@ -402,13 +405,16 @@ function drawMarks(marks, c) {
   // 棒も、補助線・範囲の文字がよける（棒を囲む印の文字は棒の上に置くので、よけない）
   const barBoxes = barRects.map((r) => ({ x0: r.x0, x1: r.x0 + r.bw, y0: r.y0, y1: B, bar: true }));
   // 折れ線も、文字がよける（点の文字は、その点を通る線はよけなくてよい）
-  const segs = [];
-  if (g.kind === "line")
+  // 系列の点の印（○□△）も、文字で隠さない
+  const segs = [...guides];
+  const pins = [];
+  if (g.kind === "line" || g.kind === "scatter")
     for (const s of g.series) {
       const pts = (s.points || []).map((p) => [xs(p[0]), ys(p[1])]);
-      for (let k = 1; k < pts.length; k++) segs.push([...pts[k - 1], ...pts[k]]);
+      if (g.kind === "line") for (let k = 1; k < pts.length; k++) segs.push([...pts[k - 1], ...pts[k]]);
+      if (s.marker !== "none" && !(s.ref && !s.marker)) pins.push(...pts);
     }
-  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes, segs });
+  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes, segs, pins });
 }
 
 // 線分が文字の箱を横切るか（箱の縁を少し内側にして、かすめる程度は数えない）
@@ -431,7 +437,7 @@ function segDist(px, py, [ax, ay, bx, by]) {
 }
 
 // 印の文字を置く。はみ出す文字は枠の内側へ寄せ、候補のうち先に置いた文字と重ならないもの（なければ重なりの最も小さいもの）を選ぶ。
-function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = [] }) {
+function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = [], pins = [] }) {
   const placed = [];
   const boxOf = (cd, s) => {
     const w = textWidth(s, FS_SMALL);
@@ -448,9 +454,27 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
     const boxes = w.cands.map((cd) => boxOf(cd, w.s));
     const others = [...placed, ...dots.filter((d) => d !== w.dot), ...(w.rank === 1 ? barBoxes : [])];
     // よける線：点の文字なら、その点を通る線は除く
-    const lines = w.dot ? segs.filter((sg) => segDist((w.dot.x0 + w.dot.x1) / 2, (w.dot.y0 + w.dot.y1) / 2, sg) > 4) : segs;
+    const cx = w.dot ? (w.dot.x0 + w.dot.x1) / 2 : 0;
+    const cy = w.dot ? (w.dot.y0 + w.dot.y1) / 2 : 0;
+    // 点の文字の最初の候補（点の右上）は、その点を通る線はよけなくてよい。ほかの候補では、その線も横切らない
+    const own = w.dot ? segs.filter((sg) => segDist(cx, cy, sg) > 4) : segs;
+    const marks = w.dot ? pins.filter(([px, py]) => Math.hypot(px - cx, py - cy) > 4) : pins;
+    // 太字の数字・記号は見積もりより少し広いので、線や点の印との重なりは広めの箱で調べる
+    const wide = (b, cd) => {
+      const e = 0.15 * (b.x1 - b.x0);
+      const [l, r] = cd.anchor === "end" ? [e, 0] : cd.anchor === "middle" ? [e / 2, e / 2] : [0, e];
+      return { ...b, x0: b.x0 - l, x1: b.x1 + r };
+    };
+    const clear = (b, cd, j) => {
+      const wb = wide(b, cd);
+      const lines = j === 0 ? own : segs;
+      return (
+        !lines.some((sg) => segCrosses(wb, sg)) &&
+        !marks.some(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4)
+      );
+    };
     const free = (b) => inside(b) && !others.some((p) => hit(p, b));
-    let k = boxes.findIndex((b) => free(b) && !lines.some((sg) => segCrosses(b, sg)));
+    let k = boxes.findIndex((b, j) => free(b) && clear(b, w.cands[j], j));
     if (k < 0) k = boxes.findIndex(free);
     if (k < 0) {
       const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
