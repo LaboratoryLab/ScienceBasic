@@ -296,6 +296,23 @@ function drawMarks(marks, c) {
   const guides = []; // 縦・横の補助線（文字はこれも横切らない）
   const lab = (x, y, s, anchor = "start", alts = [], rank = 2, dot = null) =>
     wanted.push({ cands: [{ x, y, anchor }, ...alts], s, rank, dot });
+  // 棒を囲む印の左右の端（hist は階級の幅、bar は棒の区画）と、その文字の左右の端
+  const barSpan = (m) => {
+    if (g.kind === "hist") {
+      const bw = g.x.bin || g.x.step;
+      return [xs(g.x.min + m.index * bw), xs(g.x.min + (m.index + 1) * bw)];
+    }
+    const slot = (W - R - L) / g.x.categories.length;
+    const x0 = L + m.index * slot + 2;
+    return [x0, x0 + slot - 4];
+  };
+  const barLabels = marks
+    .filter((m) => m.type === "bar" && m.label)
+    .map((m) => {
+      const [x0, x1] = barSpan(m);
+      const w = textWidth(m.label, FS_SMALL);
+      return { m, lx0: (x0 + x1) / 2 - w / 2, lx1: (x0 + x1) / 2 + w / 2 };
+    });
   for (const m of marks) {
     if (m.type === "vline") {
       const x = g.x.categories ? catX(m.x) : xs(m.x);
@@ -377,20 +394,13 @@ function drawMarks(marks, c) {
     } else if (m.type === "text") {
       lab(xs(m.x), ys(m.y), m.text, m.anchor || "start");
     } else if (m.type === "bar") {
-      let x0;
-      let x1;
-      if (g.kind === "hist") {
-        const bw = g.x.bin || g.x.step;
-        x0 = xs(g.x.min + m.index * bw);
-        x1 = xs(g.x.min + (m.index + 1) * bw);
-      } else {
-        const slot = (W - R - L) / g.x.categories.length;
-        x0 = L + m.index * slot + 2;
-        x1 = x0 + slot - 4;
-      }
-      // 文字が囲みより広いときは、囲みの上の辺を文字の下へ下げる（辺が文字を横切らないように）
+      const [x0, x1] = barSpan(m);
+      // 文字（この囲みの文字、またはとなりの囲みからはみ出した文字）が囲みの上の辺にかかるときは、
+      // 囲みの上の辺を文字の下へ下げる（辺が文字を横切らないように）
       const tallest = Math.min(B, ...barRects.filter((r) => r.i === m.index).map((r) => r.y0));
-      const top = m.label && textWidth(m.label, FS_SMALL) > x1 - x0 - 6 ? Math.max(T, Math.min(T + 17, tallest - 4)) : T;
+      const wideOwn = m.label && textWidth(m.label, FS_SMALL) > x1 - x0 - 6;
+      const fromNext = barLabels.some((o) => o.m !== m && o.lx0 < x1 + 2 && o.lx1 > x0 - 2);
+      const top = wideOwn || fromNext ? Math.max(T, Math.min(T + 17, tallest - 4)) : T;
       fore.push(`<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${B - top}" fill="none" stroke="${HL}" stroke-width="2.2" rx="3"/>`);
       if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
     }
