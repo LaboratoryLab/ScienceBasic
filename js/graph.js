@@ -368,7 +368,7 @@ function drawMarks(marks, c) {
       fore.push(`<line x1="${L}" y1="${y}" x2="${x}" y2="${y}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<line x1="${x}" y1="${y}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HL}" stroke-width="2.2"/>`);
-      const dot = { x0: x - 40, x1: x + 40, y0: y - 9, y1: y + 9 };
+      const dot = { x0: x - 40, x1: x + 40, y0: y - 9, y1: y + 9, cx: x, cy: y };
       dots.push(dot);
       const text = m.label ?? fmt(yv);
       // 点のそばに系列の名前がもう出ている（label: true）なら、同じ名前は重ねて書かない
@@ -386,6 +386,11 @@ function drawMarks(marks, c) {
             { ...a, y: y + 20 },
             { ...b, y: y - 9 },
             { ...b, y: y + 20 },
+            // 上の4つが置けないとき（同じ横軸の値に点が2つ並ぶなど）：点の真上、点の真横。
+            // near …… ほかの点の近くでも、その点の丸にかからず、自分の点のほうが近ければ置いてよい
+            { x, y: y - 16, anchor: "middle", near: true },
+            { ...a, y: y + 4, near: true },
+            { ...b, y: y + 4, near: true },
           ],
           0,
           dot,
@@ -489,8 +494,22 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
         !marks.some(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4)
       );
     };
-    const free = (b) => inside(b) && !others.some((p) => hit(p, b));
-    let k = boxes.findIndex((b, j) => free(b) && clear(b, w.cands[j], j));
+    // near の候補：ほかの点は、丸（半径8）にかからず、文字の中心が自分の点のほうに近ければよい
+    const ring = (d) => ({ x0: d.cx - 10, x1: d.cx + 10, y0: d.cy - 10, y1: d.cy + 10 });
+    const nearOk = (b) => {
+      const mx = (b.x0 + b.x1) / 2;
+      const my = (b.y0 + b.y1) / 2;
+      const dOwn = Math.hypot(mx - cx, my - cy);
+      return dots
+        .filter((d) => d !== w.dot)
+        .every((d) => (d.cx === undefined ? !hit(d, b) : !hit(ring(d), b) && dOwn + 6 < Math.hypot(mx - d.cx, my - d.cy)));
+    };
+    const free = (b, j) => {
+      if (!inside(b)) return false;
+      if (!w.cands[j].near) return !others.some((p) => hit(p, b));
+      return ![...placed, ...headBoxes].some((p) => hit(p, b)) && nearOk(b);
+    };
+    let k = boxes.findIndex((b, j) => free(b, j) && clear(b, w.cands[j], j));
     if (k < 0) k = boxes.findIndex(free);
     if (k < 0) {
       const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
