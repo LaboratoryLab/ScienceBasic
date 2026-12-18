@@ -4,6 +4,7 @@
 //   x, y   { label, min, max, step, minor }。bar の x は { label, categories: [...] }
 //   series [{ name, points: [[x, y], ...] }]（bar・hist は values: [...]）。style（solid / dashed / dotted）、marker（circle / square / triangle / none）、ref: true（灰色の参考線）、legend: false（凡例に出さない。系列が1つで縦軸の名前と同じときなど）
 // 段階的な解説（walkthrough）の各段階は、marks で強調するところを指定する（drawMarks を参照）。
+// split: true の図は、比べる系列ごとのパネルに分けて横に並べる（panelsOf を参照）。
 import { escapeHtml, inline } from "./text.js";
 
 const INK = "#1f2a24";
@@ -332,14 +333,56 @@ function overheadOf(g, cw, left) {
   return m ? Number(m[1]) - 100 : 130;
 }
 
+// 比べる図（split: true）を、比べる系列ごとのパネルに分ける。軸（目盛り）はそろえ、色・線・印はもとの図のまま。
+//   参考線（ref）はすべてのパネルに入れる。パネルの題名は系列の名前、もとの題名は caption としてパネルの上に出す。
+function panelsOf(g) {
+  if (!g.split) return [{ g }];
+  const refs = g.series.filter((s) => s.ref);
+  return g.series
+    .filter((s) => !s.ref)
+    .map((s, k) => ({
+      name: s.name,
+      caption: g.title,
+      g: {
+        ...g,
+        split: false,
+        title: s.name,
+        alt: [g.title, s.name, g.y.label, g.x.label].filter(Boolean).join("、"),
+        series: [
+          ...refs,
+          {
+            ...s,
+            color: s.color || PALETTE[k % PALETTE.length],
+            style: s.style || (k % 2 ? "dashed" : "solid"),
+            marker: s.marker || MARKERS[k % MARKERS.length],
+            legend: false,
+          },
+        ],
+      },
+    }));
+}
+
+// パネル name に出す印：panel を書いた印はそのパネルだけ、系列の点（point の series）はその系列のパネルだけ、
+// ほかの印（補助線・範囲・棒）はすべてのパネル。series の強調は、ほかのパネルの系列を薄くする。
+function panelMarks(marks, name) {
+  return marks.filter((m) => (m.panel ? m.panel === name : m.type === "point" && m.series ? m.series === name : true));
+}
+
 // 置き場所 el に、グラフ（1枚以上）を幅に合わせて描く。幅が変わったら描き直す。
 //   specs …… id → グラフのデータ
 //   ids   …… 並べるグラフの id（並べ方は上の説明のとおり。選択肢の小さなグラフ mini は1枚ずつ）
 //   marks …… 強調する印（{ graph: id, ... }。graph を省くと最初のグラフ）
 // 戻り値は止めるための関数
 export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
-  const list = ids.map((id) => (typeof id === "string" ? specs[id] : id)).filter(Boolean);
-  const marksOf = (i) => (typeof ids[i] === "string" ? marks.filter((m) => (m.graph ?? ids[0]) === ids[i]) : []);
+  // 比べる図（split: true）は、比べる系列ごとの1枚（パネル）に分ける
+  const panels = ids.flatMap((id) => {
+    const g = typeof id === "string" ? specs[id] : id;
+    if (!g) return [];
+    const ms = typeof id === "string" ? marks.filter((m) => (m.graph ?? ids[0]) === id) : [];
+    return mini ? [{ g, marks: ms }] : panelsOf(g).map((p) => ({ ...p, marks: p.name ? panelMarks(ms, p.name) : ms }));
+  });
+  const list = panels.map((p) => p.g);
+  const marksOf = (i) => panels[i].marks;
   el.classList.add("graph-set");
   const draw = () => {
     const w = el.clientWidth;
@@ -382,6 +425,18 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
     el.innerHTML = list
       .map((g, i) => `<div class="graph-cell">${graphSvg(g, cw, { marks: marksOf(i), left, mini, ...opts })}</div>`)
       .join("");
+    // 分けた図は、もとの図の題名（「図1 …」）をパネルの上に1つ出す
+    const caption = (panels.find((p) => p.caption) || {}).caption;
+    let cap = el.previousElementSibling && el.previousElementSibling.classList.contains("graph-caption") ? el.previousElementSibling : null;
+    if (caption && !cap) {
+      cap = document.createElement("p");
+      cap.className = "graph-caption";
+      el.before(cap);
+    }
+    if (cap) {
+      cap.hidden = !caption;
+      cap.textContent = caption || "";
+    }
     // 横にめくる形では、枚数の案内を添え、強調のあるグラフが見えるところまでめくる
     let hint = el.nextElementSibling && el.nextElementSibling.classList.contains("swipe-hint") ? el.nextElementSibling : null;
     if (swipe && !hint) {
@@ -394,7 +449,11 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
       hint.textContent = `グラフは${n}枚。横にめくると次のグラフが見られます`;
     }
     if (swipe) {
-      const k = list.findIndex((g, i) => marksOf(i).length);
+      // 分けた図では、強調している系列のパネル（なければ印のあるパネル）までめくる
+      const own = (i) =>
+        panels[i].name && marksOf(i).some((m) => (m.type === "series" ? m.name === panels[i].name : m.panel || m.type === "point"));
+      let k = list.findIndex((g, i) => own(i));
+      if (k < 0) k = list.findIndex((g, i) => marksOf(i).length);
       if (k > 0) el.scrollLeft = el.children[k].offsetLeft - el.offsetLeft;
       else el.scrollLeft = 0;
     }

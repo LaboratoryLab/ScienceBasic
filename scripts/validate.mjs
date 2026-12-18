@@ -339,6 +339,9 @@ function checkGraph(file, w, g, mini = false) {
   checkAxis(file, `${w}.x`, g.x, kind === "bar");
   checkAxis(file, `${w}.y`, g.y, false);
   if (!Array.isArray(g.series) || !g.series.length) return err(file, `${w}.series が空`);
+  // split: true …… 比べる系列ごとのパネルに分けて横に並べる（参考線でない系列が2つ以上いる）
+  if (g.split !== undefined && (g.split !== true || mini || g.series.filter((s) => !s.ref).length < 2))
+    err(file, `${w}.split は true だけ書け、参考線でない系列が2つ以上ある図に使う（選択肢のグラフには使わない）`);
   const names = new Set();
   g.series.forEach((s, i) => {
     const sw = `${w}.series[${i}]`;
@@ -406,6 +409,8 @@ function checkWalk(file, w, steps, specs) {
       const names = (g.series || []).map((s) => s.name);
       if ((m.type === "series" && !names.includes(m.name)) || (m.type === "point" && m.series !== undefined && !names.includes(m.series)))
         err(file, `${sw}.marks: 系列 "${m.name ?? m.series}" は ${gid} にない（${names.join(" / ")}）`);
+      if (m.panel !== undefined && !(g.split && g.series.some((s) => !s.ref && s.name === m.panel)))
+        err(file, `${sw}.marks: panel "${m.panel}" は split の図 ${gid} の系列の名前にする`);
       if (["vline"].includes(m.type) && !g.x.categories && !inRange(g.x, m.x)) err(file, `${sw}.marks: x=${m.x} が横軸の範囲外`);
       if (m.type === "hline" && !inRange(g.y, m.y)) err(file, `${sw}.marks: y=${m.y} が縦軸の範囲外`);
       if (m.type === "point") {
