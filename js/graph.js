@@ -275,6 +275,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
   for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
     const p = s.points[s.points.length - 1];
     const st = seriesStyle(g, s, g.series.indexOf(s));
+    if (nameAt.get(s) === null) continue; // 点の文字に名前が入っている
     const cd = nameAt.get(s) || { x: xs(p[0]) - 4, y: ys(p[1]) - 8, anchor: "end" };
     fore.push(txt(cd.x, cd.y, s.name, { fs: FS_SMALL, anchor: cd.anchor, color: st.color, halo: true, weight: 700 }));
   }
@@ -302,6 +303,7 @@ function drawMarks(marks, c) {
   //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
   const dots = []; // 丸で囲んだ点。ほかの点の文字は、その点のすぐ横に置かない（どちらの点の値か分からなくなる）
   const guides = []; // 縦・横の補助線（文字はこれも横切らない）
+  const hideName = new Set(); // 点の文字に名前が入っているので、名前を別に出さない系列
   const lab = (x, y, s, anchor = "start", alts = [], rank = 2, dot = null) =>
     wanted.push({ cands: [{ x, y, anchor }, ...alts], s, rank, dot });
   // 棒を囲む印の左右の端（hist は階級の幅、bar は棒の区画）と、その文字の左右の端
@@ -380,9 +382,12 @@ function drawMarks(marks, c) {
       const dot = { x0: x - 40, x1: x + 40, y0: y - 9, y1: y + 9, cx: x, cy: y };
       dots.push(dot);
       const text = m.label ?? fmt(yv);
+      // 点の文字が系列の名前で始まる（「C：…」）なら、点のそばの系列の名前は出さない（同じ名前を2つ書かない）
+      if (s && s.label && text.startsWith(`${s.name}：`)) hideName.add(s);
       // 点のそばに系列の名前がもう出ている（label: true）なら、同じ名前は重ねて書かない
       if (!(s && s.label && text === s.name)) {
-        const right = x < W - 70;
+        // 右に置くと枠からはみ出す（枠の内側へ寄せると自分の点線にかかる）ときは左を先にする
+        const right = x < W - 70 && x + 11 + textWidth(text, FS_SMALL) <= W - R - 2;
         const r = { x: x + 11, anchor: "start" };
         const l = { x: x - 11, anchor: "end" };
         const [a, b] = right ? [r, l] : [l, r];
@@ -427,6 +432,10 @@ function drawMarks(marks, c) {
   // 線の右端に出す系列の名前（label: true）も、印の文字がよける
   // 散布図の点の名前は、ほかの点から引いた点線や補助線が横切るなら、点の左下・右上・右下へ移す
   for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
+    if (hideName.has(s)) {
+      nameAt.set(s, null);
+      continue;
+    }
     const p = s.points[s.points.length - 1];
     const px = xs(p[0]);
     const py = ys(p[1]);
@@ -516,7 +525,8 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
     };
     const clear = (b, cd, j) => {
       const wb = wide(b, cd);
-      const lines = j === 0 ? own : segs;
+      // 枠の内側へ寄せた文字は、自分の点を通る線もよける
+      const lines = j === 0 && !b.dx ? own : segs;
       return (
         !lines.some((sg) => segCrosses(wb, sg)) &&
         !marks.some(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4)
@@ -538,7 +548,18 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
       return ![...placed, ...headBoxes].some((p) => hit(p, b)) && nearOk(b);
     };
     let k = boxes.findIndex((b, j) => free(b, j) && clear(b, w.cands[j], j));
-    if (k < 0) k = boxes.findIndex(free);
+    if (k < 0) {
+      // どの候補も線や点の印にかかるときは、かかる数のいちばん少ない候補（文字そのものにかかる線を重く数える）
+      const score = (b, j) => {
+        const lines = j === 0 && !b.dx ? own : segs;
+        const wb = wide(b, w.cands[j]);
+        const pinHit = marks.filter(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4);
+        return 10 * lines.filter((sg) => segCrosses(b, sg)).length + lines.filter((sg) => segCrosses(wb, sg)).length + 10 * pinHit.length;
+      };
+      const sc = boxes.map((b, j) => (free(b, j) ? score(b, j) : Infinity));
+      const best = Math.min(...sc);
+      if (best < Infinity) k = sc.indexOf(best);
+    }
     if (k < 0) {
       const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
       k = cost.indexOf(Math.min(...cost));
