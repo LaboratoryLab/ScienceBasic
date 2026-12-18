@@ -523,10 +523,12 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
       hint.textContent = `グラフは${n}枚。横にめくると次のグラフが見られます`;
     }
     if (swipe) {
-      // 分けた図では、強調している系列のパネル（なければ印のあるパネル）までめくる
-      const own = (i) =>
-        panels[i].name && marksOf(i).some((m) => (m.type === "series" ? m.name === panels[i].name : m.panel || m.type === "point"));
-      let k = list.findIndex((g, i) => own(i));
+      // 分けた図では、そのパネルだけの印（棒・点など）があるパネル、なければ強調している系列のパネル、
+      // それもなければ印のあるパネルまでめくる
+      const pinned = (i) => panels[i].name && marksOf(i).some((m) => m.panel || m.type === "point");
+      const own = (i) => panels[i].name && marksOf(i).some((m) => m.type === "series" && m.name === panels[i].name);
+      let k = list.findIndex((g, i) => pinned(i));
+      if (k < 0) k = list.findIndex((g, i) => own(i));
       if (k < 0) k = list.findIndex((g, i) => marksOf(i).length);
       if (k > 0) el.scrollLeft = el.children[k].offsetLeft - el.offsetLeft;
       else el.scrollLeft = 0;
