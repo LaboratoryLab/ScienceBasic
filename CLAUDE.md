@@ -9,6 +9,7 @@
 - ③実践解説（`#jk-<id>`）：共通テストでよく出る図・グラフの読み取りを強化する（生物基礎のみ）。「グラフの読み方」を段階的に見てから1問ずつ解く。①と同じく解説つきの入口で、教員も使う。
 - ④実践演習（`#je-<id>`）：③の類題（`practice` の版）。先に解き、解答後に「グラフで確かめる」で振り返る。③と1対1。
 - ③は①と役割が同じだけで、①とは結び付けない。読み取りの型は `js/subjects.js` の `jissen.skills`。
+- 用語集（`#yg`、語のページ `#yg-<語のid>`）：共通テストのために知っておく語の単語集（生物基礎のみ）。意味・共通テストでの問われ方・まぎれやすい語との違いと、その語が出てくる①〜④・シミュレーションへのリンク。一問一答や講義の形、意味を隠して思い出す機能は入れない（2026-12-18 ゆうさん）。
 
 ## 技術
 
@@ -20,20 +21,23 @@
 
 ```
 index.html, css/style.css   画面の枠とスタイル
-js/app.js                   画面の切り替え（#home 問題一覧, #p-<id> 問題（practice の版）, #sims 授業用, #lesson-<id> 授業用ページ（元の問題）, #sim-<id>, #jk ③一覧, #je ④一覧, #record。化学基礎は頭に c- が付く）
+js/app.js                   画面の切り替え（#home 問題一覧, #p-<id> 問題（practice の版）, #sims 授業用, #lesson-<id> 授業用ページ（元の問題）, #sim-<id>, #jk ③一覧, #je ④一覧, #yg 用語集, #record。化学基礎は頭に c- が付く）
 js/subjects.js              科目の設定（名前・問題フォルダ・アドレスの頭文字・単元名）
 js/answer.js                数値で答える問題の読み取りと答え合わせ
 js/text.js                  問題文の記法（**太字**, _{下付き}, ^{上付き}）
 js/record.js                学習記録
 js/graph.js                 ③④のグラフ（SVG）と段階的な解説
+js/glossary.js              用語集の表示部品と検索（読み込みと画面の切り替えは app.js）
+js/glossary-figs.js         用語集の図（SVG、id で呼ぶ）
 js/sims/lib.js              シミュレーション共通部品
 js/sims/registry.js         シミュレーションの一覧（id・題名・単元）
 js/sims/<id>.js             各シミュレーション
 data/<科目>/index.json      表示する問題ファイルの一覧（一覧は大問→単元→この順）。科目は bio・chem
 data/<科目>/<id>.json       問題1つ分
 data/bio-jissen/            ③④の問題（index.json と <id>.json）
+data/bio-glossary/          用語集（index.json と小単元ごとの <小単元id>.json）
 assets/                     画像・動画・アイコン
-scripts/validate.mjs        問題データの検証
+scripts/validate.mjs        問題データ・用語集の検証
 scripts/smoke-sims.mjs      シミュレーションの自動テスト
 ```
 

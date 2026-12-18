@@ -7,6 +7,7 @@
 //            units を持つ大問は単元で問題が決まる。units がない大問には、問題の daimon（大問の番号）で入れる
 //   jissen  ③実践解説・④実践演習（グラフ・図の読み取り）。dir は問題データのフォルダ、skills は読み取りの型（問題の skills の番号）。
 //           ない科目では③④のタブを出さない
+//   glossary 用語集（知識の確認）。dir は語のデータのフォルダ（index.json と小単元ごとのファイル）。ない科目では用語集のタブを出さない
 export const SUBJECTS = [
   {
     key: "bio",
@@ -32,6 +33,7 @@ export const SUBJECTS = [
         { no: 6, name: "複数の要因と分布の対応" },
       ],
     },
+    glossary: { dir: "data/bio-glossary" },
   },
   {
     key: "chem",

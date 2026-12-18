@@ -43,7 +43,13 @@ if (/\.(js|mjs)$/.test(rel)) {
 }
 
 // 3. 問題データの検証
-if (rel.startsWith("data/") || rel === "js/sims/registry.js" || rel === "js/subjects.js" || rel.startsWith("assets/")) {
+if (
+  rel.startsWith("data/") ||
+  rel === "js/sims/registry.js" ||
+  rel === "js/subjects.js" ||
+  rel === "js/glossary-figs.js" ||
+  rel.startsWith("assets/")
+) {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts/validate.mjs")], { encoding: "utf8" });
   if (r.status !== 0) problems.push((r.stderr || r.stdout).trim());
 }

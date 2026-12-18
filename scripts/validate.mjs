@@ -11,6 +11,7 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { SUBJECTS, sectionOf } = await import(pathToFileURL(join(ROOT, "js/subjects.js")));
 const { SIMS } = await import(pathToFileURL(join(ROOT, "js/sims/registry.js")));
 const { isClose } = await import(pathToFileURL(join(ROOT, "js/answer.js")));
+const { GLOSSARY_FIGS } = await import(pathToFileURL(join(ROOT, "js/glossary-figs.js")));
 const errors = [];
 const PRACTICE_KEYS = ["title", "experiment", "lead", "questions", "commentary", "points", "questionSimulations", "simPresets"];
 const err = (file, msg) => errors.push(`${file}: ${msg}`);
@@ -499,11 +500,129 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
   }
 }
 
+// ---------- 用語集（js/subjects.js の glossary.dir） ----------
+const TOPIC_KEYS = ["id", "unit", "topic", "terms"];
+const TERM_KEYS = ["id", "term", "yomi", "aliases", "meaning", "asked", "figure", "confusables", "links"];
+// 出どころ（模試・試験の名前や年度）は公開データに書かない（kyoutsu-kiso/glossary-notes.md に控える）
+const SOURCE_WORDS = /模試|本試|追試|過去問|センター試験|\d{4}\s*年度/;
+let glossaryTotal = 0;
+for (const subj of SUBJECTS.filter((x) => x.glossary)) {
+  const G = subj.glossary;
+  const INDEX = `${G.dir}/index.json`;
+  const DIR = join(ROOT, G.dir);
+  if (!existsSync(join(DIR, "index.json"))) {
+    err(INDEX, "ファイルがない");
+    continue;
+  }
+  const index = readJson(join(DIR, "index.json"), INDEX);
+  const listed = index && Array.isArray(index.files) ? index.files : [];
+  const onDisk = readdirSync(DIR).filter((f) => f.endsWith(".json") && f !== "index.json");
+  for (const f of onDisk) if (!listed.includes(f)) err(INDEX, `${f} が files に書かれていない（アプリに表示されない）`);
+  for (const f of listed) if (!onDisk.includes(f)) err(INDEX, `${f} が見つからない`);
+
+  // リンク先の本文（語がそこに出てくるかを確かめる）
+  const textOf = new Map(); // "problem:<id>" など → 本文
+  const addDir = (kind, dir) => {
+    const idx = existsSync(join(ROOT, dir, "index.json")) ? readJson(join(ROOT, dir, "index.json"), `${dir}/index.json`) : null;
+    for (const f of (idx && idx.files) || []) {
+      if (!existsSync(join(ROOT, dir, f))) continue;
+      const raw = readFileSync(join(ROOT, dir, f), "utf8");
+      try {
+        textOf.set(`${kind}:${JSON.parse(raw).id}`, raw);
+      } catch {
+        // 読めないファイルは上の検証で報告される
+      }
+    }
+  };
+  addDir("problem", subj.dir);
+  if (subj.jissen) addDir("jissen", subj.jissen.dir);
+  for (const sm of SIMS.filter((x) => x.subject === subj.key)) {
+    const f = join(ROOT, "js/sims", `${sm.id}.js`);
+    textOf.set(`sim:${sm.id}`, `${sm.title}\n${sm.summary}\n${existsSync(f) ? readFileSync(f, "utf8") : ""}`);
+  }
+
+  const terms = []; // [file, term]
+  const termIds = new Map();
+  for (const f of listed.filter((x) => onDisk.includes(x))) {
+    const file = `${G.dir}/${f}`;
+    const tp = readJson(join(DIR, f), file);
+    if (!tp) continue;
+    for (const k of Object.keys(tp)) if (!TOPIC_KEYS.includes(k)) err(file, `${k} は書けない（${TOPIC_KEYS.join(" / ")}）`);
+    if (str(file, tp, "id") && `${tp.id}.json` !== f) err(file, `id "${tp.id}" とファイル名が一致しない（${tp.id}.json にする）`);
+    if (str(file, tp, "unit") && !subj.units.includes(tp.unit))
+      err(file, `unit "${tp.unit}" は${subj.name}の単元にない（${subj.units.join(" / ")}）`);
+    str(file, tp, "topic");
+    if (!Array.isArray(tp.terms) || !tp.terms.length) {
+      err(file, "terms（語の配列）が空");
+      continue;
+    }
+    if (SOURCE_WORDS.test(JSON.stringify(tp))) err(file, "模試・試験の名前や年度を書かない（出どころは非公開の控えに書く）");
+    tp.terms.forEach((t, i) => {
+      const w = `terms[${i}]${t && t.id ? `（${t.id}）` : ""}`;
+      if (!t || typeof t !== "object") return err(file, `${w} がオブジェクトでない`);
+      for (const k of Object.keys(t)) if (!TERM_KEYS.includes(k)) err(file, `${w}.${k} は書けない（${TERM_KEYS.join(" / ")}）`);
+      if (str(file, t, "id", `${w}.id`)) {
+        if (!/^[a-z0-9-]+$/.test(t.id)) err(file, `${w}.id は半角英小文字・数字・ハイフンだけにする`);
+        if (termIds.has(t.id)) err(file, `${w}.id が ${termIds.get(t.id)} と重複`);
+        termIds.set(t.id, file);
+      }
+      str(file, t, "term", `${w}.term`);
+      if (str(file, t, "yomi", `${w}.yomi`) && !/^[ぁ-ゖー・]+$/.test(t.yomi)) err(file, `${w}.yomi はひらがなで書く（検索に使う）`);
+      for (const k of ["meaning", "asked"]) str(file, t, k, `${w}.${k}`);
+      if (t.aliases !== undefined && (!Array.isArray(t.aliases) || t.aliases.some((a) => typeof a !== "string" || !a.trim())))
+        err(file, `${w}.aliases は文字列の配列にする`);
+      if (t.figure !== undefined && !GLOSSARY_FIGS[t.figure])
+        err(file, `${w}.figure "${t.figure}" は js/glossary-figs.js にない（${Object.keys(GLOSSARY_FIGS).join(" / ")}）`);
+      terms.push([file, w, t]);
+    });
+  }
+
+  for (const [file, w, t] of terms) {
+    glossaryTotal++;
+    // まぎれやすい語：id（用語集の語）か name（まだ用語集にない語）のどちらか一方と、違いの説明 diff
+    if (t.confusables !== undefined && !Array.isArray(t.confusables)) err(file, `${w}.confusables は配列にする`);
+    (Array.isArray(t.confusables) ? t.confusables : []).forEach((c, j) => {
+      const cw = `${w}.confusables[${j}]`;
+      if (!c || typeof c !== "object") return err(file, `${cw} がオブジェクトでない`);
+      for (const k of Object.keys(c)) if (!["id", "name", "diff"].includes(k)) err(file, `${cw}.${k} は書けない（id / name / diff）`);
+      if ((c.id === undefined) === (c.name === undefined)) err(file, `${cw} は id か name のどちらか一方を書く`);
+      if (c.id !== undefined && !termIds.has(c.id)) err(file, `${cw}.id "${c.id}" は用語集にない（まだない語は name で書く）`);
+      if (c.id === t.id) err(file, `${cw}.id が自分自身`);
+      if (c.name !== undefined) {
+        str(file, c, "name", `${cw}.name`);
+        const same = terms.find(([, , x]) => x.term === c.name);
+        if (same) err(file, `${cw}.name "${c.name}" は用語集にあるので id "${same[2].id}" で書く`);
+      }
+      str(file, c, "diff", `${cw}.diff`);
+    });
+    // アプリへのリンク：problem（①②）・jissen（③④）・sim のどれか1つ。語（か別名・word）がリンク先に出てくること
+    if (t.links !== undefined && !Array.isArray(t.links)) err(file, `${w}.links は配列にする`);
+    const seen = new Set();
+    (Array.isArray(t.links) ? t.links : []).forEach((l, j) => {
+      const lw = `${w}.links[${j}]`;
+      if (!l || typeof l !== "object") return err(file, `${lw} がオブジェクトでない`);
+      for (const k of Object.keys(l))
+        if (!["problem", "jissen", "sim", "word"].includes(k)) err(file, `${lw}.${k} は書けない（problem / jissen / sim / word）`);
+      const kinds = ["problem", "jissen", "sim"].filter((k) => l[k] !== undefined);
+      if (kinds.length !== 1) return err(file, `${lw} は problem・jissen・sim のどれか1つを書く`);
+      const key = `${kinds[0]}:${l[kinds[0]]}`;
+      if (seen.has(key)) err(file, `${lw} が同じリンク先を2回書いている`);
+      seen.add(key);
+      const body = textOf.get(key);
+      if (body === undefined) return err(file, `${lw} のリンク先 ${key} が${subj.name}にない`);
+      const words = l.word !== undefined ? [l.word] : [t.term, ...(t.aliases || [])];
+      if (l.word !== undefined && (typeof l.word !== "string" || !l.word.trim())) return err(file, `${lw}.word が空`);
+      if (!words.some((x) => body.includes(x)))
+        err(file, `${lw}：リンク先 ${key} に「${words.join("・")}」が出てこない（関係する語をそこに見せたいときは word に書く）`);
+    });
+  }
+}
+
 if (errors.length) {
   console.error(`問題データに ${errors.length} 件の不備があります:\n` + errors.map((e) => `  - ${e}`).join("\n"));
   process.exit(1);
 }
 const per = SUBJECTS.map((subj) => `${subj.name} ${SIMS.filter((x) => x.subject === subj.key).length}`).join("・");
 console.log(
-  `OK: ${total} 問（一覧 ${total - parents.length}・類似問題 ${parents.length}）、実践 ${jissenTotal} 問、シミュレーション ${sims.size} 種類（${per}）`,
+  `OK: ${total} 問（一覧 ${total - parents.length}・類似問題 ${parents.length}）、実践 ${jissenTotal} 問、用語 ${glossaryTotal} 語、シミュレーション ${sims.size} 種類（${per}）`,
 );

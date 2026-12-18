@@ -4,6 +4,7 @@ import { SUBJECTS, findSubject, sectionOf } from "./subjects.js";
 import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
 import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
+import { normalize, matches, termRow, figureHtml, confusableHtml } from "./glossary.js";
 
 const app = document.getElementById("app");
 const SUBJECT_KEY = "kyoutsu-kiso:subject";
@@ -30,11 +31,13 @@ function setSubject(s) {
   document.title = s.appName;
   document.querySelector(".brand-name").textContent = s.appName;
   document.querySelector(".brand").setAttribute("href", `#${s.prefix}home`);
-  const tabs = { problems: "home", sims: "sims", jk: "jk", je: "je", record: "record" };
+  const tabs = { problems: "home", sims: "sims", jk: "jk", je: "je", glossary: "yg", record: "record" };
   document.querySelectorAll(".tabs a").forEach((a) => {
     a.setAttribute("href", `#${s.prefix}${tabs[a.dataset.tab]}`);
     // ③実践解説・④実践演習は、その問題がある科目（生物基礎）だけに出す
     if (a.dataset.tab === "jk" || a.dataset.tab === "je") a.hidden = !s.jissen;
+    // 用語集は、語のデータがある科目だけに出す
+    if (a.dataset.tab === "glossary") a.hidden = !s.glossary;
   });
   document.querySelectorAll(".subject-switch a").forEach((a) => {
     const on = a.dataset.subject === s.key;
@@ -1013,6 +1016,159 @@ async function renderJissen(id, kind) {
   });
 }
 
+// ---------- 用語集（知識の確認：#yg 一覧、#yg-<語のid> 語のページ） ----------
+const glossaryCache = {};
+
+// 語の一覧（単元の順 → index.json の順 → ファイルの中の順）。各語に unit・topic を付ける
+async function loadGlossary(s = subject) {
+  if (!s.glossary) return [];
+  if (glossaryCache[s.key]) return glossaryCache[s.key];
+  const index = await fetchJson(`${s.glossary.dir}/index.json`);
+  const topics = await Promise.all(index.files.map((f) => fetchJson(`${s.glossary.dir}/${f}`)));
+  const order = topics.map((t, i) => [t, i]).sort((a, b) => s.units.indexOf(a[0].unit) - s.units.indexOf(b[0].unit) || a[1] - b[1]);
+  glossaryCache[s.key] = order.flatMap(([t]) => t.terms.map((x) => ({ ...x, unit: t.unit, topic: t.topic })));
+  return glossaryCache[s.key];
+}
+
+async function renderGlossaryList() {
+  setTab("glossary");
+  const terms = await loadGlossary();
+  const units = subject.units.filter((u) => terms.some((t) => t.unit === u));
+  const topicsOf = (u) => [...new Set(terms.filter((t) => t.unit === u).map((t) => t.topic))];
+  app.innerHTML = `
+    <h1>${escapeHtml(subject.name)}の用語集</h1>
+    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、共通テストでの問われ方、まぎれやすい語との違い、その語が出てくるこのアプリの問題とシミュレーションが見られます。</p>
+    <div class="gl-search">
+      <input type="search" class="gl-input" placeholder="語を探す（ひらがな・カタカナどちらでも）" aria-label="語を探す" autocomplete="off" />
+    </div>
+    <div class="filters" role="group" aria-label="単元で絞り込む">
+      <button class="chip" data-unit="" aria-pressed="true">すべて（${terms.length}）</button>
+      ${units
+        .map(
+          (u) =>
+            `<button class="chip" data-unit="${escapeHtml(u)}" aria-pressed="false">${escapeHtml(u)}（${terms.filter((t) => t.unit === u).length}）</button>`,
+        )
+        .join("")}
+    </div>
+    <p class="gl-empty panel" hidden>当てはまる語がありません。別の言い方でも探してみてください。</p>
+    ${units
+      .map(
+        (u) => `
+      <section class="gl-unit" data-unit="${escapeHtml(u)}">
+        <h2 class="gl-unit-title">${escapeHtml(u)}</h2>
+        ${topicsOf(u)
+          .map(
+            (tp) => `
+          <div class="gl-topic">
+            <h3 class="gl-topic-title">${escapeHtml(tp)}</h3>
+            <ul class="gl-list">${terms
+              .filter((t) => t.unit === u && t.topic === tp)
+              .map((t) => termRow(t, link(`yg-${t.id}`)))
+              .join("")}</ul>
+          </div>`,
+          )
+          .join("")}
+      </section>`,
+      )
+      .join("")}`;
+
+  const input = app.querySelector(".gl-input");
+  let unit = "";
+  const apply = () => {
+    const q = normalize(input.value);
+    let shown = 0;
+    app.querySelectorAll(".gl-unit").forEach((sec) => {
+      let inUnit = 0;
+      sec.querySelectorAll(".gl-topic").forEach((tp) => {
+        let inTopic = 0;
+        tp.querySelectorAll("li").forEach((li) => {
+          const t = terms.find((x) => x.id === li.dataset.term);
+          const ok = (!unit || t.unit === unit) && matches(t, q);
+          li.hidden = !ok;
+          if (ok) inTopic++;
+        });
+        tp.hidden = !inTopic;
+        inUnit += inTopic;
+      });
+      sec.hidden = !inUnit;
+      shown += inUnit;
+    });
+    app.querySelector(".gl-empty").hidden = shown > 0;
+  };
+  input.addEventListener("input", apply);
+  app.querySelectorAll(".chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      unit = b.dataset.unit;
+      app.querySelectorAll(".chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+      apply();
+    }),
+  );
+}
+
+// 「アプリで確かめる」の1行
+function glossaryLinkHtml(l, problems, jissen) {
+  if (l.problem) {
+    const p = problems.find((x) => x.id === l.problem);
+    if (!p) return "";
+    return `<li><span class="gl-kind">授業用・問題演習</span>
+      <a href="${link(`lesson-${p.id}`)}">${inline(lessonOf(p).title)}</a>
+      <a class="gl-sub" href="${link(`p-${p.id}`)}">問題演習で解く</a></li>`;
+  }
+  if (l.jissen) {
+    const p = jissen.find((x) => x.id === l.jissen);
+    if (!p) return "";
+    return `<li><span class="gl-kind">実践解説・実践演習</span>
+      <a href="${link(`jk-${p.id}`)}">${inline(lessonOf(p).title)}</a>
+      <a class="gl-sub" href="${link(`je-${p.id}`)}">実践演習で解く</a></li>`;
+  }
+  if (l.sim) {
+    const m = findSim(l.sim);
+    if (!m) return "";
+    return `<li><span class="gl-kind">シミュレーション</span><a href="${link(`sim-${m.id}`)}">${escapeHtml(m.title)}</a></li>`;
+  }
+  return "";
+}
+
+async function renderGlossaryTerm(id) {
+  setTab("glossary");
+  const terms = await loadGlossary();
+  const idx = terms.findIndex((t) => t.id === id);
+  if (idx < 0) {
+    app.innerHTML = `<p class="error">語「${escapeHtml(id)}」が見つかりません。</p><p><a href="${link("yg")}">用語集の一覧へ</a></p>`;
+    return;
+  }
+  const t = terms[idx];
+  const [problems, jissen] = await Promise.all([loadProblems().then(() => allCache[subject.key]), loadJissen()]);
+  const byId = new Map(terms.map((x) => [x.id, x]));
+  const hrefOf = (x) => link(`yg-${x}`);
+  const prev = terms[idx - 1];
+  const next = terms[idx + 1];
+  const links = (t.links || []).map((l) => glossaryLinkHtml(l, problems, jissen)).filter(Boolean);
+  app.innerHTML = `
+    <p><a href="${link("yg")}">← 用語集の一覧</a></p>
+    <div class="badges">
+      <span class="badge">${escapeHtml(t.unit)}</span>
+      <span class="badge">${escapeHtml(t.topic)}</span>
+    </div>
+    <h1 class="gl-title">${inline(t.term)}<span class="gl-yomi">${escapeHtml(t.yomi)}</span></h1>
+    ${t.aliases && t.aliases.length ? `<p class="gl-alias">別の呼び方：${t.aliases.map(inline).join("、")}</p>` : ""}
+    <div class="panel gl-meaning-box">${blocks(t.meaning)}</div>
+    ${t.figure ? figureHtml(t.figure) : ""}
+    <h2>共通テストでの問われ方</h2>
+    ${blocks(t.asked)}
+    ${
+      t.confusables && t.confusables.length
+        ? `<h2>まぎれやすい語との違い</h2>${t.confusables.map((c) => confusableHtml(c, byId, hrefOf)).join("")}`
+        : ""
+    }
+    <h2>このアプリで確かめる</h2>
+    ${links.length ? `<ul class="gl-links">${links.join("")}</ul>` : `<p class="lead-note">この語が出てくる問題は、まだありません。</p>`}
+    <div class="nav-row">
+      ${prev ? `<a href="${hrefOf(prev.id)}">← ${inline(prev.term)}</a>` : "<span></span>"}
+      ${next ? `<a href="${hrefOf(next.id)}">${inline(next.term)} →</a>` : "<span></span>"}
+    </div>`;
+}
+
 // ---------- 学習記録 ----------
 // only: "" すべて / "p" 問題演習だけ / "j" 実践演習だけ（③④がある科目だけ絞り込みを出す）
 async function renderRecord(only = "") {
@@ -1094,7 +1250,7 @@ async function renderRecord(only = "") {
 // URLの # 以降は英数字とハイフンだけにする（埋め込み表示でも壊れないように）。
 // 科目の prefix（生物基礎は空、化学基礎は c-）のあとに：
 // home 問題一覧 / d-<番号> 共通テストの大問で絞り込み / review 前回間違えた問題 / p-<問題id> / sims 授業用の一覧 / sims-d-<番号> / lesson-<問題id> 授業用ページ / sim-<id> シミュレーション単体 /
-// jk ③実践解説の一覧 / jk-<問題id> / je ④実践演習の一覧 / je-<問題id>（以前の型別の一覧 jks-<型>・jes-<型> は一覧を出す） / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
+// jk ③実践解説の一覧 / jk-<問題id> / je ④実践演習の一覧 / je-<問題id>（以前の型別の一覧 jks-<型>・jes-<型> は一覧を出す） / yg 用語集 / yg-<語のid> / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
 async function route() {
   clearView();
   let h = location.hash.replace(/^#/, "");
@@ -1121,6 +1277,8 @@ async function route() {
     else if ((m = rest.match(/^jes-(\d+)$/))) await renderJissenList("p");
     else if ((m = rest.match(/^jk-([a-z0-9-]+)$/))) await renderJissen(m[1], "lesson");
     else if ((m = rest.match(/^je-([a-z0-9-]+)$/))) await renderJissen(m[1], "p");
+    else if (rest === "yg") await renderGlossaryList();
+    else if ((m = rest.match(/^yg-([a-z0-9-]+)$/))) await renderGlossaryTerm(m[1]);
     else if (rest === "review") await renderList({ review: true });
     else if ((m = rest.match(/^d-(\d+)$/))) await renderList({ section: Number(m[1]) });
     else await renderList();

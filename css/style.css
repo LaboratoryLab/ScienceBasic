@@ -1072,3 +1072,169 @@ body.sim-open {
     padding: 4px 3px;
   }
 }
+
+/* ---------- 用語集（#yg・#yg-<語のid>） ---------- */
+.gl-search {
+  margin: 12px 0 4px;
+}
+
+/* iPhoneで勝手に拡大されないよう、検索欄は16px */
+.gl-input {
+  width: 100%;
+  max-width: 480px;
+  font: inherit;
+  font-size: 16px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--card);
+  color: var(--ink);
+}
+
+.gl-unit-title {
+  border-left: 4px solid var(--green);
+  padding-left: 8px;
+}
+
+.gl-topic-title {
+  font-size: 1rem;
+  color: var(--muted);
+  margin: 0.8em 0 0.4em;
+}
+
+.gl-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.gl-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.gl-row {
+  display: grid;
+  grid-template-columns: 11em 1fr;
+  gap: 4px 16px;
+  padding: 10px 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.gl-row:hover {
+  background: var(--green-soft);
+}
+
+.gl-head {
+  display: flex;
+  flex-direction: column;
+}
+
+.gl-term {
+  font-weight: 700;
+  color: var(--green);
+}
+
+.gl-yomi {
+  font-size: 0.8rem;
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.gl-meaning {
+  font-size: 0.95rem;
+}
+
+.gl-title .gl-yomi {
+  margin-left: 0.6em;
+  font-size: 0.9rem;
+}
+
+.gl-alias {
+  color: var(--muted);
+  margin: 0;
+}
+
+.gl-meaning-box {
+  font-size: 1.05rem;
+}
+
+.gl-fig {
+  margin: 16px 0;
+  padding: 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.gl-fig svg {
+  display: block;
+  width: 100%;
+  max-width: 520px;
+  height: auto;
+  margin: 0 auto;
+}
+
+.gl-fig figcaption {
+  color: var(--muted);
+  font-size: 0.9rem;
+  margin-top: 6px;
+}
+
+.gl-conf {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 8px 14px;
+  margin: 8px 0;
+}
+
+.gl-conf h3 {
+  font-size: 1rem;
+  margin: 0.2em 0;
+}
+
+.gl-conf p {
+  margin: 0.3em 0;
+}
+
+.gl-links {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.gl-links li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gl-kind {
+  font-size: 0.8rem;
+  color: var(--muted);
+  flex-basis: 100%;
+}
+
+.gl-sub {
+  font-size: 0.9rem;
+}
+
+@media (max-width: 600px) {
+  .gl-row {
+    grid-template-columns: 1fr;
+  }
+
+  .gl-head {
+    flex-direction: row;
+    align-items: baseline;
+    gap: 8px;
+  }
+}
