@@ -222,7 +222,8 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
       });
     });
   }
-  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects, headBoxes });
+  const nameAt = new Map(); // 系列の名前（label: true）を置く位置
+  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects, headBoxes, nameAt });
 
   // 系列
   const seriesSvg = [];
@@ -274,7 +275,8 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
   for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
     const p = s.points[s.points.length - 1];
     const st = seriesStyle(g, s, g.series.indexOf(s));
-    fore.push(txt(xs(p[0]) - 4, ys(p[1]) - 8, s.name, { fs: FS_SMALL, anchor: "end", color: st.color, halo: true, weight: 700 }));
+    const cd = nameAt.get(s) || { x: xs(p[0]) - 4, y: ys(p[1]) - 8, anchor: "end" };
+    fore.push(txt(cd.x, cd.y, s.name, { fs: FS_SMALL, anchor: cd.anchor, color: st.color, halo: true, weight: 700 }));
   }
 
   const alt = g.alt || [g.title, g.y.label, g.x.label].filter(Boolean).join("、");
@@ -294,7 +296,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 //   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
 //   { type: "focus", panel }                    何も描かない。split の図を横にめくる形（スマホ幅）で、文が話しているパネルを見せる
 function drawMarks(marks, c) {
-  const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [], headBoxes = [] } = c;
+  const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [], headBoxes = [], nameAt = new Map() } = c;
   // 文字は印を描き終えてから置く。点の文字を先に置き、補助線・範囲の文字はそれと重ならない側へ回す。
   const wanted = [];
   //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
@@ -372,6 +374,8 @@ function drawMarks(marks, c) {
       fore.push(`<line x1="${L}" y1="${y}" x2="${x}" y2="${y}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<line x1="${x}" y1="${y}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HL}" stroke-width="2.2"/>`);
+      // 点から軸へ引く点線も、ほかの文字がよける（この点の文字は、自分の点線はよけなくてよい）
+      guides.push([L, y, x, y], [x, y, x, B]);
       const dot = { x0: x - 40, x1: x + 40, y0: y - 9, y1: y + 9, cx: x, cy: y };
       dots.push(dot);
       const text = m.label ?? fmt(yv);
@@ -420,11 +424,30 @@ function drawMarks(marks, c) {
     }
   }
   // 線の右端に出す系列の名前（label: true）も、印の文字がよける
+  // 散布図の点の名前は、ほかの点から引いた点線や補助線が横切るなら、点の左下・右上・右下へ移す
   for (const s of g.series.filter((x) => x.label && x.points && x.points.length)) {
     const p = s.points[s.points.length - 1];
-    const x = xs(p[0]) - 4;
-    const y = ys(p[1]) - 8;
-    dots.push({ x0: x - textWidth(s.name, FS_SMALL), x1: x, y0: y - FS_SMALL, y1: y + 3 });
+    const px = xs(p[0]);
+    const py = ys(p[1]);
+    const w = textWidth(s.name, FS_SMALL);
+    const cands = [
+      { x: px - 4, y: py - 8, anchor: "end" },
+      ...(g.kind === "scatter"
+        ? [
+            { x: px - 4, y: py + 16, anchor: "end" },
+            { x: px + 4, y: py - 8, anchor: "start" },
+            { x: px + 4, y: py + 16, anchor: "start" },
+          ]
+        : []),
+    ];
+    const boxOf = (cd) => {
+      const x0 = cd.anchor === "end" ? cd.x - w : cd.x;
+      return { x0, x1: x0 + w, y0: cd.y - FS_SMALL, y1: cd.y + 3 };
+    };
+    const lines = guides.filter((sg) => segDist(px, py, sg) > 4);
+    const cd = cands.find((c) => !lines.some((sg) => segCrosses(boxOf(c), sg))) || cands[0];
+    nameAt.set(s, cd);
+    dots.push(boxOf(cd));
   }
   // 棒も、補助線・範囲の文字がよける（棒を囲む印の文字は棒の上に置くので、よけない）
   const barBoxes = barRects.map((r) => ({ x0: r.x0, x1: r.x0 + r.bw, y0: r.y0, y1: B, bar: true }));
