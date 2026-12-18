@@ -190,7 +190,34 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 
   const bands = [];
   const fore = [];
-  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore });
+  // 棒の位置（印の文字が棒に重ならないように、先に求めておく）
+  const barRects = [];
+  if (kind === "bar" || kind === "hist") {
+    const n = g.series.length;
+    g.series.forEach((s, si) => {
+      (s.values || []).forEach((v, i) => {
+        let x0;
+        let bw;
+        if (kind === "hist") {
+          const bwv = g.x.bin || g.x.step;
+          x0 = xs(g.x.min + i * bwv);
+          bw = xs(g.x.min + (i + 1) * bwv) - x0;
+          if (n > 1) {
+            bw /= n;
+            x0 += si * bw;
+          }
+        } else {
+          const slot = PW / cats.length;
+          const gw = slot * 0.7;
+          bw = gw / n;
+          x0 = L + i * slot + (slot - gw) / 2 + si * bw;
+        }
+        const y0 = ys(Math.max(g.y.min, Math.min(g.y.max, v)));
+        barRects.push({ s, si, i, x0, bw, y0 });
+      });
+    });
+  }
+  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects });
 
   // 系列
   const seriesSvg = [];
@@ -261,7 +288,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 //   { type: "text", x, y, text }                文字
 //   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
 function drawMarks(marks, c) {
-  const { g, xs, ys, catX, L, R, T, B, W, bands, fore } = c;
+  const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [] } = c;
   // 文字は印を描き終えてから置く。点の文字を先に置き、補助線・範囲の文字はそれと重ならない側へ回す。
   const wanted = [];
   //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
@@ -349,7 +376,10 @@ function drawMarks(marks, c) {
         x0 = L + m.index * slot + 2;
         x1 = x0 + slot - 4;
       }
-      fore.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="none" stroke="${HL}" stroke-width="2.2" rx="3"/>`);
+      // 文字が囲みより広いときは、囲みの上の辺を文字の下へ下げる（辺が文字を横切らないように）
+      const tallest = Math.min(B, ...barRects.filter((r) => r.i === m.index).map((r) => r.y0));
+      const top = m.label && textWidth(m.label, FS_SMALL) > x1 - x0 - 6 ? Math.max(T, Math.min(T + 17, tallest - 4)) : T;
+      fore.push(`<rect x="${x0}" y="${top}" width="${x1 - x0}" height="${B - top}" fill="none" stroke="${HL}" stroke-width="2.2" rx="3"/>`);
       if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
     }
   }
@@ -360,11 +390,13 @@ function drawMarks(marks, c) {
     const y = ys(p[1]) - 8;
     dots.push({ x0: x - textWidth(s.name, FS_SMALL), x1: x, y0: y - FS_SMALL, y1: y + 3 });
   }
-  placeLabels(wanted, dots, { L, R, T, B, W, fore });
+  // 棒も、補助線・範囲の文字がよける（棒を囲む印の文字は棒の上に置くので、よけない）
+  const barBoxes = barRects.map((r) => ({ x0: r.x0, x1: r.x0 + r.bw, y0: r.y0, y1: B, bar: true }));
+  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes });
 }
 
 // 印の文字を置く。はみ出す文字は枠の内側へ寄せ、候補のうち先に置いた文字と重ならないもの（なければ重なりの最も小さいもの）を選ぶ。
-function placeLabels(wanted, dots, { L, R, T, B, W, fore }) {
+function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [] }) {
   const placed = [];
   const boxOf = (cd, s) => {
     const w = textWidth(s, FS_SMALL);
@@ -379,7 +411,7 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore }) {
   const order = [0, 1, 2].flatMap((r) => wanted.filter((w) => w.rank === r));
   for (const w of order) {
     const boxes = w.cands.map((cd) => boxOf(cd, w.s));
-    const others = [...placed, ...dots.filter((d) => d !== w.dot)];
+    const others = [...placed, ...dots.filter((d) => d !== w.dot), ...(w.rank === 1 ? barBoxes : [])];
     let k = boxes.findIndex((b) => inside(b) && !others.some((p) => hit(p, b)));
     if (k < 0) {
       const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
