@@ -4,7 +4,7 @@ import { SUBJECTS, findSubject, sectionOf } from "./subjects.js";
 import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
 import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
-import { normalize, matches, termRow, figureHtml, confusableHtml } from "./glossary.js";
+import { normalize, matches, termRow, glossaryQuestionHtml, glossaryResultHtml, glossarySummaryHtml } from "./glossary.js";
 
 const app = document.getElementById("app");
 const SUBJECT_KEY = "kyoutsu-kiso:subject";
@@ -1037,7 +1037,7 @@ async function renderGlossaryList() {
   const topicsOf = (u) => [...new Set(terms.filter((t) => t.unit === u).map((t) => t.topic))];
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の用語集</h1>
-    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、共通テストでの問われ方、まぎれやすい語との違い、その語が出てくるこのアプリの問題とシミュレーションが見られます。</p>
+    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、その語の説明として正しいものを選ぶ4択の問が並んでいます。全問答え合わせすると、その語のまとめと、紛らわしい語のまとめが出ます。</p>
     <div class="gl-search">
       <input type="search" class="gl-input" placeholder="語を探す（ひらがな・カタカナどちらでも）" aria-label="語を探す" autocomplete="off" />
     </div>
@@ -1152,21 +1152,55 @@ async function renderGlossaryTerm(id) {
     </div>
     <h1 class="gl-title">${inline(t.term)}<span class="gl-yomi">${escapeHtml(t.yomi)}</span></h1>
     ${t.aliases && t.aliases.length ? `<p class="gl-alias">別の呼び方：${t.aliases.map(inline).join("、")}</p>` : ""}
-    <div class="panel gl-meaning-box">${blocks(t.meaning)}</div>
-    ${t.figure ? figureHtml(t.figure) : ""}
-    <h2>共通テストでの問われ方</h2>
-    ${blocks(t.asked)}
-    ${
-      t.confusables && t.confusables.length
-        ? `<h2>まぎれやすい語との違い</h2>${t.confusables.map((c) => confusableHtml(c, byId, hrefOf)).join("")}`
-        : ""
-    }
+    <p class="lead-note">全${t.questions.length}問。1問ずつ「この問の解答を見る」で答え合わせしましょう。全問答え合わせすると、${inline(t.term)}のまとめと、紛らわしい語のまとめが出ます。</p>
+    <div class="gl-quiz"></div>
     <h2>このアプリで確かめる</h2>
     ${links.length ? `<ul class="gl-links">${links.join("")}</ul>` : `<p class="lead-note">この語が出てくる問題は、まだありません。</p>`}
     <div class="nav-row">
       ${prev ? `<a href="${hrefOf(prev.id)}">← ${inline(prev.term)}</a>` : "<span></span>"}
       ${next ? `<a href="${hrefOf(next.id)}">${inline(next.term)} →</a>` : "<span></span>"}
     </div>`;
+
+  const quiz = app.querySelector(".gl-quiz");
+  const build = () => {
+    quiz.innerHTML = `
+      <section class="panel questions">
+        ${t.questions.map((q, i) => glossaryQuestionHtml(t, q, i)).join("")}
+        <div class="nav-row">
+          <button class="btn secondary" data-action="reset" hidden>やり直す</button>
+          <span></span>
+        </div>
+      </section>
+      <section class="panel gl-summary" hidden></section>`;
+    let done = 0;
+    quiz.querySelectorAll(".question").forEach((box) => {
+      const q = t.questions[Number(box.dataset.qi)];
+      box.querySelector('[data-action="check"]').addEventListener("click", () => {
+        const sel = box.querySelector("input:checked");
+        const picked = sel ? Number(sel.value) : -1;
+        box.querySelector(".check-row").remove();
+        box.querySelectorAll("input").forEach((x) => (x.disabled = true));
+        box.querySelectorAll(".choices label").forEach((lb, k) => {
+          if (q.choices[k].ok) lb.classList.add("correct");
+          else if (k === picked) lb.classList.add("wrong");
+        });
+        const res = box.querySelector(".result");
+        res.innerHTML = glossaryResultHtml(q, picked, byId, hrefOf);
+        res.hidden = false;
+        quiz.querySelector('[data-action="reset"]').hidden = false;
+        if (++done === t.questions.length) {
+          const sum = quiz.querySelector(".gl-summary");
+          sum.innerHTML = glossarySummaryHtml(t, byId, hrefOf);
+          sum.hidden = false;
+        }
+      });
+    });
+    quiz.querySelector('[data-action="reset"]').addEventListener("click", () => {
+      build();
+      scrollToTop(quiz);
+    });
+  };
+  build();
 }
 
 // ---------- 学習記録 ----------

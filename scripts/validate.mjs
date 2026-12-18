@@ -11,7 +11,6 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const { SUBJECTS, sectionOf } = await import(pathToFileURL(join(ROOT, "js/subjects.js")));
 const { SIMS } = await import(pathToFileURL(join(ROOT, "js/sims/registry.js")));
 const { isClose } = await import(pathToFileURL(join(ROOT, "js/answer.js")));
-const { GLOSSARY_FIGS } = await import(pathToFileURL(join(ROOT, "js/glossary-figs.js")));
 const errors = [];
 const PRACTICE_KEYS = ["title", "experiment", "lead", "questions", "commentary", "points", "questionSimulations", "simPresets"];
 const err = (file, msg) => errors.push(`${file}: ${msg}`);
@@ -503,7 +502,9 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
 
 // ---------- 用語集（js/subjects.js の glossary.dir） ----------
 const TOPIC_KEYS = ["id", "unit", "topic", "terms"];
-const TERM_KEYS = ["id", "term", "yomi", "aliases", "meaning", "asked", "figure", "confusables", "links"];
+const TERM_KEYS = ["id", "term", "yomi", "aliases", "brief", "questions", "confusables", "links"];
+const QUESTION_KEYS = ["stem", "choices", "point"];
+const CHOICE_KEYS = ["text", "ok", "about", "why"];
 // 出どころ（模試・試験の名前や年度）は公開データに書かない（kyoutsu-kiso/glossary-notes.md に控える）
 const SOURCE_WORDS = /模試|本試|追試|過去問|センター試験|\d{4}\s*年度/;
 let glossaryTotal = 0;
@@ -569,32 +570,74 @@ for (const subj of SUBJECTS.filter((x) => x.glossary)) {
       }
       str(file, t, "term", `${w}.term`);
       if (str(file, t, "yomi", `${w}.yomi`) && !/^[ぁ-ゖー・]+$/.test(t.yomi)) err(file, `${w}.yomi はひらがなで書く（検索に使う）`);
-      for (const k of ["meaning", "asked"]) str(file, t, k, `${w}.${k}`);
+      str(file, t, "brief", `${w}.brief`);
       if (t.aliases !== undefined && (!Array.isArray(t.aliases) || t.aliases.some((a) => typeof a !== "string" || !a.trim())))
         err(file, `${w}.aliases は文字列の配列にする`);
-      if (t.figure !== undefined && !GLOSSARY_FIGS[t.figure])
-        err(file, `${w}.figure "${t.figure}" は js/glossary-figs.js にない（${Object.keys(GLOSSARY_FIGS).join(" / ")}）`);
       terms.push([file, w, t]);
     });
   }
 
+  const allOkPos = [];
+  const extraBrief = new Map(); // 用語集にない紛らわしい語 → [file, brief]
   for (const [file, w, t] of terms) {
     glossaryTotal++;
-    // まぎれやすい語：id（用語集の語）か name（まだ用語集にない語）のどちらか一方と、違いの説明 diff
-    if (t.confusables !== undefined && !Array.isArray(t.confusables)) err(file, `${w}.confusables は配列にする`);
+    // 問：4択で正解は1つ。誤りの選択肢には why（どこが違うか）。about は用語集の語の id か、まだない語の名前
+    const qs = Array.isArray(t.questions) ? t.questions : [];
+    if (!qs.length) err(file, `${w}.questions（問の配列）が空`);
+    const okPos = [];
+    qs.forEach((q, j) => {
+      const qw = `${w}.questions[${j}]（問${j + 1}）`;
+      if (!q || typeof q !== "object") return err(file, `${qw} がオブジェクトでない`);
+      for (const k of Object.keys(q)) if (!QUESTION_KEYS.includes(k)) err(file, `${qw}.${k} は書けない（${QUESTION_KEYS.join(" / ")}）`);
+      str(file, q, "stem", `${qw}.stem`);
+      str(file, q, "point", `${qw}.point`);
+      if (!Array.isArray(q.choices) || q.choices.length !== 4) return err(file, `${qw}.choices は4つにする`);
+      const oks = q.choices.map((c, m) => (c && c.ok === true ? m + 1 : 0)).filter(Boolean);
+      if (oks.length !== 1) err(file, `${qw} の正解（ok: true）はちょうど1つにする`);
+      else okPos.push(oks[0]);
+      q.choices.forEach((c, m) => {
+        const cw = `${qw}.choices[${m}]`;
+        if (!c || typeof c !== "object") return err(file, `${cw} がオブジェクトでない`);
+        for (const k of Object.keys(c)) if (!CHOICE_KEYS.includes(k)) err(file, `${cw}.${k} は書けない（${CHOICE_KEYS.join(" / ")}）`);
+        str(file, c, "text", `${cw}.text`);
+        if (c.ok !== undefined && c.ok !== true) err(file, `${cw}.ok は true だけ書く（誤りの選択肢には書かない）`);
+        if (c.ok) {
+          if (c.about !== undefined) err(file, `${cw} 正解の選択肢に about は書かない`);
+          if (c.why !== undefined) str(file, c, "why", `${cw}.why`);
+        } else {
+          str(file, c, "why", `${cw}.why`);
+          if (c.about !== undefined && str(file, c, "about", `${cw}.about`)) {
+            if (c.about === t.id) err(file, `${cw}.about が自分自身`);
+            const same = !termIds.has(c.about) && terms.find(([, , x]) => x.term === c.about);
+            if (same) err(file, `${cw}.about "${c.about}" は用語集にあるので id "${same[2].id}" で書く`);
+          }
+        }
+      });
+      const texts = q.choices.map((c) => c && c.text);
+      if (new Set(texts).size !== texts.length) err(file, `${qw} に同じ選択肢がある`);
+    });
+    // 正解の位置は散らす（問が3つ以上ある語で、すべて同じ番号にしない）
+    if (okPos.length >= 3 && new Set(okPos).size === 1) err(file, `${w} の正解がすべて ${okPos[0]} 番`);
+    allOkPos.push(...okPos);
+
+    // 紛らわしい語：id（用語集の語）か、name とまとめの文 brief（まだない語）
+    if (!Array.isArray(t.confusables) || !t.confusables.length) err(file, `${w}.confusables（紛らわしい語）が空`);
     (Array.isArray(t.confusables) ? t.confusables : []).forEach((c, j) => {
       const cw = `${w}.confusables[${j}]`;
       if (!c || typeof c !== "object") return err(file, `${cw} がオブジェクトでない`);
-      for (const k of Object.keys(c)) if (!["id", "name", "diff"].includes(k)) err(file, `${cw}.${k} は書けない（id / name / diff）`);
-      if ((c.id === undefined) === (c.name === undefined)) err(file, `${cw} は id か name のどちらか一方を書く`);
-      if (c.id !== undefined && !termIds.has(c.id)) err(file, `${cw}.id "${c.id}" は用語集にない（まだない語は name で書く）`);
-      if (c.id === t.id) err(file, `${cw}.id が自分自身`);
-      if (c.name !== undefined) {
-        str(file, c, "name", `${cw}.name`);
+      for (const k of Object.keys(c)) if (!["id", "name", "brief"].includes(k)) err(file, `${cw}.${k} は書けない（id / name / brief）`);
+      if (c.id !== undefined) {
+        if (c.name !== undefined || c.brief !== undefined) err(file, `${cw} は id だけか、name と brief を書く`);
+        if (!termIds.has(c.id)) err(file, `${cw}.id "${c.id}" は用語集にない（まだない語は name と brief で書く）`);
+        if (c.id === t.id) err(file, `${cw}.id が自分自身`);
+      } else if (str(file, c, "name", `${cw}.name`) && str(file, c, "brief", `${cw}.brief`)) {
         const same = terms.find(([, , x]) => x.term === c.name);
         if (same) err(file, `${cw}.name "${c.name}" は用語集にあるので id "${same[2].id}" で書く`);
+        // 同じ語のまとめは、どの語のページでも同じ文にする
+        if (!extraBrief.has(c.name)) extraBrief.set(c.name, [file, c.brief]);
+        else if (extraBrief.get(c.name)[1] !== c.brief)
+          err(file, `${cw} "${c.name}" の brief が ${extraBrief.get(c.name)[0]} と違う（同じ文にする）`);
       }
-      str(file, c, "diff", `${cw}.diff`);
     });
     // アプリへのリンク：problem（①②）・jissen（③④）・sim のどれか1つ。語（か別名・word）がリンク先に出てくること
     if (t.links !== undefined && !Array.isArray(t.links)) err(file, `${w}.links は配列にする`);
@@ -617,6 +660,12 @@ for (const subj of SUBJECTS.filter((x) => x.glossary)) {
         err(file, `${lw}：リンク先 ${key} に「${words.join("・")}」が出てこない（関係する語をそこに見せたいときは word に書く）`);
     });
   }
+  // 用語集全体で、正解の番号が偏らないこと（どの番号も15〜35%）
+  if (allOkPos.length >= 8)
+    for (const n of [1, 2, 3, 4]) {
+      const r = allOkPos.filter((x) => x === n).length / allOkPos.length;
+      if (r < 0.15 || r > 0.35) err(G.dir, `用語集の正解が ${n} 番に偏っている（${Math.round(r * 100)}%）`);
+    }
 }
 
 if (errors.length) {
