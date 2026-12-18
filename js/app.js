@@ -150,7 +150,7 @@ function stacked(p, cardHtml, kind = "p") {
 }
 
 async function fetchJson(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { cache: "no-cache" }); // 問題や用語を直したら、HTTPキャッシュの古いデータを使わずにすぐ反映する
   if (!res.ok) throw new Error(`${url} を読み込めませんでした（${res.status}）`);
   return res.json();
 }
