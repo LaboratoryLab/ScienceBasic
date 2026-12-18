@@ -362,12 +362,26 @@ function drawMarks(marks, c) {
           { x: x0 + 4, y: T + 13, anchor: "start" },
           { x: (x0 + x1) / 2, y: B - 6, anchor: "middle" },
           { x: (x0 + x1) / 2, y: (T + B) / 2 + 5, anchor: "middle" },
+          // 狭い画面で範囲がせまく、点の文字とぶつかるとき：範囲の中の高さを変えて置く
+          ...[0.25, 0.75, 0.38, 0.62].map((f) => ({ x: (x0 + x1) / 2, y: T + (B - T) * f + 5, anchor: "middle" })),
         ]);
     } else if (m.type === "yband") {
       const y0 = ys(m.to);
       const y1 = ys(m.from);
       bands.push(`<rect x="${L}" y="${y0}" width="${W - R - L}" height="${y1 - y0}" fill="${BAND}"/>`);
-      if (m.label) lab(L + 6, y0 + 14, m.label, "start", [{ x: W - R - 6, y: y0 + 14, anchor: "end" }], 1);
+      if (m.label)
+        lab(
+          L + 6,
+          y0 + 14,
+          m.label,
+          "start",
+          [
+            { x: W - R - 6, y: y0 + 14, anchor: "end" },
+            // 左右の端に点や文字があるとき：範囲の中の横の位置を変えて置く
+            ...[0.5, 0.3, 0.7].map((f) => ({ x: L + (W - R - L) * f, y: y0 + 14, anchor: "middle" })),
+          ],
+          1,
+        );
     } else if (m.type === "point") {
       const s = g.series.find((x) => x.name === m.series);
       const yv = m.y ?? (s ? valueAt(s, m.x) : undefined);
