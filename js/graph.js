@@ -111,13 +111,17 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
   // 上の部分：題名 → 縦軸の名前 → 凡例
   let top = 6;
   const head = [];
+  const headBoxes = []; // 題名・縦軸の名前・凡例の場所（印の文字はこれをよける）
   if (g.title && !mini) {
     head.push(txt(4, top + FS + 1, g.title, { weight: 700 }));
+    headBoxes.push({ x0: 4, x1: 4 + textWidth(g.title, FS), y0: top + 1, y1: top + FS + 4 });
     top += FS + 10;
   }
   const yLabel = mini ? g.y.short || g.y.label : g.y.label;
   if (yLabel) {
     head.push(txt(Math.max(2, L - 8), top + FS_SMALL, yLabel, { fs: FS_SMALL, color: MUTED }));
+    const x0 = Math.max(2, L - 8);
+    headBoxes.push({ x0, x1: x0 + textWidth(yLabel, FS_SMALL), y0: top, y1: top + FS_SMALL + 2 });
     top += FS_SMALL + 6;
   }
   // 凡例（名前のある系列だけ）。横に並べ、入りきらなければ折り返す
@@ -140,6 +144,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
           : `<line x1="${x}" y1="${rowY}" x2="${x + 24}" y2="${rowY}" stroke="${st.color}" stroke-width="2.2" stroke-dasharray="${st.dash}"/>${
               kind === "scatter" || st.marker !== "none" ? markerSvg(st.marker, x + 12, rowY, st.color, 3.6) : ""
             }`;
+      headBoxes.push({ x0: x, x1: x + w - 14, y0: rowY - 7, y1: rowY + 6 });
       items.push(`<g data-series="${escapeHtml(s.name)}">${sample}${txt(x + 30, rowY + 4.5, label, { fs: FS_SMALL })}</g>`);
       x += w;
     });
@@ -217,7 +222,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
       });
     });
   }
-  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects });
+  drawMarks(marks, { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects, headBoxes });
 
   // 系列
   const seriesSvg = [];
@@ -288,7 +293,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 //   { type: "text", x, y, text }                文字
 //   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
 function drawMarks(marks, c) {
-  const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [] } = c;
+  const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [], headBoxes = [] } = c;
   // 文字は印を描き終えてから置く。点の文字を先に置き、補助線・範囲の文字はそれと重ならない側へ回す。
   const wanted = [];
   //   rank …… 置く順（0：点、1：横の補助線・範囲、2：そのほか）。先に置いた文字を、あとの文字がよける。
@@ -424,7 +429,7 @@ function drawMarks(marks, c) {
       if (g.kind === "line") for (let k = 1; k < pts.length; k++) segs.push([...pts[k - 1], ...pts[k]]);
       if (s.marker !== "none" && !(s.ref && !s.marker)) pins.push(...pts);
     }
-  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes, segs, pins });
+  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes, segs, pins, headBoxes });
 }
 
 // 線分が文字の箱を横切るか（箱の縁を少し内側にして、かすめる程度は数えない）
@@ -447,7 +452,7 @@ function segDist(px, py, [ax, ay, bx, by]) {
 }
 
 // 印の文字を置く。はみ出す文字は枠の内側へ寄せ、候補のうち先に置いた文字と重ならないもの（なければ重なりの最も小さいもの）を選ぶ。
-function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = [], pins = [] }) {
+function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = [], pins = [], headBoxes = [] }) {
   const placed = [];
   const boxOf = (cd, s) => {
     const w = textWidth(s, FS_SMALL);
@@ -456,13 +461,14 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
     return { x0, x1: x0 + w, y0: cd.y - FS_SMALL, y1: cd.y + 3, dx: x0 - raw };
   };
   const hit = (a, b) => a.x0 < b.x1 + 2 && b.x0 < a.x1 + 2 && a.y0 < b.y1 + 1 && b.y0 < a.y1 + 1;
-  const inside = (b) => b.y0 >= T - 12 && b.y1 <= B + 2; // 上は描画域の上の余白（凡例との間）まで使ってよい
+  // 上は描画域の上の余白まで使ってよい（凡例・縦軸の名前と横にずれていれば、そのすき間まで）
+  const inside = (b) => b.y0 >= T - 18 && b.y1 <= B + 2;
   const area = (a, b) =>
     Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
   const order = [0, 1, 2].flatMap((r) => wanted.filter((w) => w.rank === r));
   for (const w of order) {
     const boxes = w.cands.map((cd) => boxOf(cd, w.s));
-    const others = [...placed, ...dots.filter((d) => d !== w.dot), ...(w.rank === 1 ? barBoxes : [])];
+    const others = [...placed, ...headBoxes, ...dots.filter((d) => d !== w.dot), ...(w.rank === 1 ? barBoxes : [])];
     // よける線：点の文字なら、その点を通る線は除く
     const cx = w.dot ? (w.dot.x0 + w.dot.x1) / 2 : 0;
     const cy = w.dot ? (w.dot.y0 + w.dot.y1) / 2 : 0;
