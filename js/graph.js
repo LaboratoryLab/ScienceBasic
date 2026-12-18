@@ -337,14 +337,15 @@ function drawMarks(marks, c) {
       guides.push([L, y, W - R, y]);
       fore.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
       if (m.label)
+        // 右端は少しあける（右端の点から下ろした点線に文字が触れないように）
         lab(
-          W - R - 2,
+          W - R - 6,
           y - 5,
           m.label,
           "end",
           [
             { x: L + 6, y: y - 5, anchor: "start" },
-            { x: W - R - 2, y: y + 15, anchor: "end" },
+            { x: W - R - 6, y: y + 15, anchor: "end" },
           ],
           1,
         );
