@@ -465,8 +465,11 @@ function drawMarks(marks, c) {
   // 系列の点の印（○□△）も、文字で隠さない
   const segs = [...guides];
   const pins = [];
+  // 薄くした系列（ほかの系列を強調しているとき）の線と点の印は、文字がよけなくてよい（文字の白いふちで十分読める）
+  const focusNames = marks.filter((m) => m.type === "series").map((m) => m.name);
   if (g.kind === "line" || g.kind === "scatter")
     for (const s of g.series) {
+      if (focusNames.length && !focusNames.includes(s.name)) continue;
       const pts = (s.points || []).map((p) => [xs(p[0]), ys(p[1])]);
       if (g.kind === "line") for (let k = 1; k < pts.length; k++) segs.push([...pts[k - 1], ...pts[k]]);
       if (s.marker !== "none" && !(s.ref && !s.marker)) pins.push(...pts);
