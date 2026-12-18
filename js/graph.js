@@ -322,7 +322,10 @@ function drawMarks(marks, c) {
       const [x0, x1] = barSpan(m);
       const w = textWidth(m.label, FS_SMALL);
       return { m, lx0: (x0 + x1) / 2 - w / 2, lx1: (x0 + x1) / 2 + w / 2 };
-    });
+    })
+    // 範囲（xband）の文字も範囲の上の真ん中に置くので、範囲の中の囲みはそろって上の辺を下げる
+    // （狭い画面で棒が細いと、文字が囲みの縦の辺にかかるため）
+    .concat(marks.filter((m) => m.type === "xband" && m.label).map((m) => ({ m, lx0: xs(m.from) + 3, lx1: xs(m.to) - 3 })));
   for (const m of marks) {
     if (m.type === "vline") {
       const x = g.x.categories ? catX(m.x) : xs(m.x);
