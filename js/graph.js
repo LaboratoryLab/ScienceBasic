@@ -414,7 +414,18 @@ function drawMarks(marks, c) {
       const [x0, y0] = m.from;
       const [x1, y1] = m.to;
       fore.push(`<line x1="${xs(x0)}" y1="${ys(y0)}" x2="${xs(x1)}" y2="${ys(y1)}" stroke="${HL}" stroke-width="2.2"/>`);
-      if (m.label) lab(xs(x1) + 6, ys(y1) - 6, m.label, xs(x1) > W - 80 ? "end" : "start");
+      // 文字は終わりの点の右上に置く。その先へ続く線などが文字を横切るときは、右下・左上・左下へ移す
+      if (m.label) {
+        const ex = xs(x1);
+        const ey = ys(y1);
+        const side = ex > W - 80 ? "end" : "start";
+        const sx = side === "end" ? -6 : 6;
+        lab(ex + sx, ey - 6, m.label, side, [
+          { x: ex + sx, y: ey + 16, anchor: side },
+          { x: ex - sx, y: ey - 6, anchor: side === "end" ? "start" : "end" },
+          { x: ex - sx, y: ey + 16, anchor: side === "end" ? "start" : "end" },
+        ]);
+      }
     } else if (m.type === "text") {
       lab(xs(m.x), ys(m.y), m.text, m.anchor || "start");
     } else if (m.type === "bar") {
