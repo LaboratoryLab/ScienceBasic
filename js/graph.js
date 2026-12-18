@@ -419,6 +419,9 @@ function drawMarks(marks, c) {
             { x, y: y - 16, anchor: "middle", near: true },
             { ...a, y: y + 4, near: true },
             { ...b, y: y + 4, near: true },
+            // 狭い画面で点のまわりに線が集まるとき：点から少し下に離して置く
+            { ...b, y: y + 36 },
+            { ...a, y: y + 36 },
           ],
           0,
           dot,
