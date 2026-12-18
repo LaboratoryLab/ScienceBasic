@@ -292,8 +292,11 @@ function drawMarks(marks, c) {
       fore.push(`<line x1="${x}" y1="${y}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.4" stroke-dasharray="2 3"/>`);
       fore.push(`<circle cx="${x}" cy="${y}" r="8" fill="none" stroke="${HL}" stroke-width="2.2"/>`);
       const text = m.label ?? fmt(yv);
-      const right = x < W - 70;
-      lab(right ? x + 11 : x - 11, y - 9, text, right ? "start" : "end");
+      // 点のそばに系列の名前がもう出ている（label: true）なら、同じ名前は重ねて書かない
+      if (!(s && s.label && text === s.name)) {
+        const right = x < W - 70;
+        lab(right ? x + 11 : x - 11, y - 9, text, right ? "start" : "end");
+      }
     } else if (m.type === "line") {
       const [x0, y0] = m.from;
       const [x1, y1] = m.to;
