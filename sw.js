@@ -1,6 +1,6 @@
 // オフラインでも使えるようにするサービスワーカー。
 // ネットワークを優先し（問題を追加・修正したらすぐ反映される）、つながらないときは保存しておいたファイルを返す。
-const CACHE = "seibutsu-kiso-jikken-v51";
+const CACHE = "seibutsu-kiso-jikken-v52";
 
 self.addEventListener("install", () => self.skipWaiting());
 

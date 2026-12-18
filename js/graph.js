@@ -292,6 +292,7 @@ export function graphSvg(g, width, { marks = [], left = null, mini = false, maxP
 //   { type: "line", from: [x, y], to: [x, y], label }   2点を結ぶ線（傾きなど）
 //   { type: "text", x, y, text }                文字
 //   { type: "bar", index, label }               棒グラフ・ヒストグラムの index 番目の棒を囲む
+//   { type: "focus", panel }                    何も描かない。split の図を横にめくる形（スマホ幅）で、文が話しているパネルを見せる
 function drawMarks(marks, c) {
   const { g, xs, ys, catX, L, R, T, B, W, bands, fore, barRects = [], headBoxes = [] } = c;
   // 文字は印を描き終えてから置く。点の文字を先に置き、補助線・範囲の文字はそれと重ならない側へ回す。
@@ -656,11 +657,13 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
       hint.textContent = `グラフは${n}枚。横にめくると次のグラフが見られます`;
     }
     if (swipe) {
-      // 分けた図では、そのパネルだけの印（棒・点など）があるパネル、なければ強調している系列のパネル、
-      // それもなければ印のあるパネルまでめくる
+      // 分けた図では、文が話しているパネル（focus）、そのパネルだけの印（棒・点など）があるパネル、
+      // なければ強調している系列のパネル、それもなければ印のあるパネルまでめくる
+      const told = (i) => panels[i].name && marksOf(i).some((m) => m.type === "focus");
       const pinned = (i) => panels[i].name && marksOf(i).some((m) => m.panel || m.type === "point");
       const own = (i) => panels[i].name && marksOf(i).some((m) => m.type === "series" && m.name === panels[i].name);
-      let k = list.findIndex((g, i) => pinned(i));
+      let k = list.findIndex((g, i) => told(i));
+      if (k < 0) k = list.findIndex((g, i) => pinned(i));
       if (k < 0) k = list.findIndex((g, i) => own(i));
       if (k < 0) k = list.findIndex((g, i) => marksOf(i).length);
       if (k > 0) el.scrollLeft = el.children[k].offsetLeft - el.offsetLeft;

@@ -310,7 +310,7 @@ function checkNumber(file, w, q) {
 // 形は①②の問題と同じ（直下が③、practice が④）。グラフ（graphs）と段階的な解説（guide・walkthrough）を持つ。
 const JISSEN_PRACTICE_KEYS = ["title", "experiment", "graphs", "leadGraphs", "lead", "questions", "commentary", "points"];
 const KINDS = ["line", "scatter", "bar", "hist"];
-const MARK_TYPES = ["series", "vline", "hline", "point", "xband", "yband", "line", "text", "bar"];
+const MARK_TYPES = ["series", "vline", "hline", "point", "xband", "yband", "line", "text", "bar", "focus"];
 
 function checkAxis(file, w, ax, categorical) {
   if (!ax || typeof ax !== "object") return err(file, `${w} がない`);
@@ -412,6 +412,7 @@ function checkWalk(file, w, steps, specs) {
         err(file, `${sw}.marks: 系列 "${m.name ?? m.series}" は ${gid} にない（${names.join(" / ")}）`);
       if (m.panel !== undefined && !(g.split && g.series.some((s) => !s.ref && s.name === m.panel)))
         err(file, `${sw}.marks: panel "${m.panel}" は split の図 ${gid} の系列の名前にする`);
+      if (m.type === "focus" && m.panel === undefined) err(file, `${sw}.marks: focus には panel（見せるパネルの系列の名前）を書く`);
       if (["vline"].includes(m.type) && !g.x.categories && !inRange(g.x, m.x)) err(file, `${sw}.marks: x=${m.x} が横軸の範囲外`);
       if (m.type === "hline" && !inRange(g.y, m.y)) err(file, `${sw}.marks: y=${m.y} が縦軸の範囲外`);
       if (m.type === "point") {
