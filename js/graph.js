@@ -419,7 +419,8 @@ export function mountGraphs(el, specs, ids, marks = [], { mini = false } = {}) {
       const per = (viewH - other - GAP * (rows - 1)) / rows;
       const over = Math.max(...list.map((g) => overheadOf(g, cw, left)));
       const pw = cw - (left ?? 40) - 16;
-      const cap = Math.round(pw * (full ? 0.7 : 0.6));
+      // 1枚だけのグラフは横いっぱいに広がるので、低めにして説明と「前へ・次へ」まで見えるようにする
+      const cap = Math.round(pw * (full ? 0.7 : n === 1 ? 0.42 : 0.6));
       opts.plot = Math.max(80, Math.min(cap, Math.round(per - over)));
     }
     el.innerHTML = list
