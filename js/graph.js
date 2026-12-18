@@ -523,12 +523,15 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
       const [l, r] = cd.anchor === "end" ? [e, 0] : cd.anchor === "middle" ? [e / 2, e / 2] : [0, e];
       return { ...b, x0: b.x0 - l, x1: b.x1 + r };
     };
+    // 自分の点を通る線：最初の候補でも、文字そのもの（広げない箱）を横切るならよける
+    const through = w.dot ? segs.filter((sg) => segDist(cx, cy, sg) <= 4) : [];
     const clear = (b, cd, j) => {
       const wb = wide(b, cd);
       // 枠の内側へ寄せた文字は、自分の点を通る線もよける
       const lines = j === 0 && !b.dx ? own : segs;
       return (
         !lines.some((sg) => segCrosses(wb, sg)) &&
+        !(j === 0 && !b.dx && through.some((sg) => segCrosses(b, sg))) &&
         !marks.some(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4)
       );
     };
@@ -554,7 +557,12 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = 
         const lines = j === 0 && !b.dx ? own : segs;
         const wb = wide(b, w.cands[j]);
         const pinHit = marks.filter(([px, py]) => px > wb.x0 - 4 && px < wb.x1 + 4 && py > wb.y0 - 4 && py < wb.y1 + 4);
-        return 10 * lines.filter((sg) => segCrosses(b, sg)).length + lines.filter((sg) => segCrosses(wb, sg)).length + 10 * pinHit.length;
+        const own0 = j === 0 && !b.dx ? through.filter((sg) => segCrosses(b, sg)).length : 0;
+        return (
+          10 * (lines.filter((sg) => segCrosses(b, sg)).length + own0) +
+          lines.filter((sg) => segCrosses(wb, sg)).length +
+          10 * pinHit.length
+        );
       };
       const sc = boxes.map((b, j) => (free(b, j) ? score(b, j) : Infinity));
       const best = Math.min(...sc);
