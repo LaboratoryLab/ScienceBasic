@@ -1208,7 +1208,7 @@ body.sim-open {
 
 /* 比べる表の行見出し（「ある分子」など）がスマホ幅で1〜2字ずつに折れないようにする */
 .gl-conf table.data tbody th {
-  min-width: 5em;
+  min-width: 6em; /* 枠の余白込みで4字が1行に入る幅 */
 }
 
 .gl-links {
