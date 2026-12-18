@@ -299,7 +299,12 @@ function drawMarks(marks, c) {
     if (m.type === "vline") {
       const x = g.x.categories ? catX(m.x) : xs(m.x);
       fore.push(`<line x1="${x}" y1="${T}" x2="${x}" y2="${B}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
-      if (m.label) lab(x + 4, T + 12, m.label, x > W - 80 ? "end" : "start");
+      if (m.label) {
+        const right = x <= W - 80;
+        lab(x + (right ? 4 : -4), T + 12, m.label, right ? "start" : "end", [
+          { x: x + (right ? -4 : 4), y: T + 12, anchor: right ? "end" : "start" },
+        ]);
+      }
     } else if (m.type === "hline") {
       const y = ys(m.y);
       fore.push(`<line x1="${L}" y1="${y}" x2="${W - R}" y2="${y}" stroke="${HL}" stroke-width="1.8" stroke-dasharray="5 4"/>`);
@@ -319,7 +324,11 @@ function drawMarks(marks, c) {
       const x0 = xs(m.from);
       const x1 = xs(m.to);
       bands.push(`<rect x="${x0}" y="${T}" width="${x1 - x0}" height="${B - T}" fill="${BAND}"/>`);
-      if (m.label) lab((x0 + x1) / 2, T + 13, m.label, "middle");
+      if (m.label)
+        lab((x0 + x1) / 2, T + 13, m.label, "middle", [
+          { x: (x0 + x1) / 2, y: B - 6, anchor: "middle" },
+          { x: (x0 + x1) / 2, y: (T + B) / 2 + 5, anchor: "middle" },
+        ]);
     } else if (m.type === "yband") {
       const y0 = ys(m.to);
       const y1 = ys(m.from);
@@ -392,11 +401,37 @@ function drawMarks(marks, c) {
   }
   // 棒も、補助線・範囲の文字がよける（棒を囲む印の文字は棒の上に置くので、よけない）
   const barBoxes = barRects.map((r) => ({ x0: r.x0, x1: r.x0 + r.bw, y0: r.y0, y1: B, bar: true }));
-  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes });
+  // 折れ線も、文字がよける（点の文字は、その点を通る線はよけなくてよい）
+  const segs = [];
+  if (g.kind === "line")
+    for (const s of g.series) {
+      const pts = (s.points || []).map((p) => [xs(p[0]), ys(p[1])]);
+      for (let k = 1; k < pts.length; k++) segs.push([...pts[k - 1], ...pts[k]]);
+    }
+  placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes, segs });
+}
+
+// 線分が文字の箱を横切るか（箱の縁を少し内側にして、かすめる程度は数えない）
+function segCrosses(b, [ax, ay, bx, by]) {
+  const r = { x0: b.x0 + 1, x1: b.x1 - 1, y0: b.y0 + 2, y1: b.y1 - 1 };
+  const inR = (x, y) => x > r.x0 && x < r.x1 && y > r.y0 && y < r.y1;
+  if (inR(ax, ay) || inR(bx, by)) return true;
+  const ccw = (px, py, qx, qy, sx, sy) => (sy - py) * (qx - px) > (qy - py) * (sx - px);
+  const cross = (cx, cy, dx, dy) =>
+    ccw(ax, ay, cx, cy, dx, dy) !== ccw(bx, by, cx, cy, dx, dy) && ccw(ax, ay, bx, by, cx, cy) !== ccw(ax, ay, bx, by, dx, dy);
+  return cross(r.x0, r.y0, r.x1, r.y0) || cross(r.x1, r.y0, r.x1, r.y1) || cross(r.x1, r.y1, r.x0, r.y1) || cross(r.x0, r.y1, r.x0, r.y0);
+}
+
+// 点と線分の距離
+function segDist(px, py, [ax, ay, bx, by]) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const t = dx || dy ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / (dx * dx + dy * dy))) : 0;
+  return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 }
 
 // 印の文字を置く。はみ出す文字は枠の内側へ寄せ、候補のうち先に置いた文字と重ならないもの（なければ重なりの最も小さいもの）を選ぶ。
-function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [] }) {
+function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [], segs = [] }) {
   const placed = [];
   const boxOf = (cd, s) => {
     const w = textWidth(s, FS_SMALL);
@@ -412,7 +447,11 @@ function placeLabels(wanted, dots, { L, R, T, B, W, fore, barBoxes = [] }) {
   for (const w of order) {
     const boxes = w.cands.map((cd) => boxOf(cd, w.s));
     const others = [...placed, ...dots.filter((d) => d !== w.dot), ...(w.rank === 1 ? barBoxes : [])];
-    let k = boxes.findIndex((b) => inside(b) && !others.some((p) => hit(p, b)));
+    // よける線：点の文字なら、その点を通る線は除く
+    const lines = w.dot ? segs.filter((sg) => segDist((w.dot.x0 + w.dot.x1) / 2, (w.dot.y0 + w.dot.y1) / 2, sg) > 4) : segs;
+    const free = (b) => inside(b) && !others.some((p) => hit(p, b));
+    let k = boxes.findIndex((b) => free(b) && !lines.some((sg) => segCrosses(b, sg)));
+    if (k < 0) k = boxes.findIndex(free);
     if (k < 0) {
       const cost = boxes.map((b) => others.reduce((t, p) => t + area(p, b), 0) + (inside(b) ? 0 : 1000));
       k = cost.indexOf(Math.min(...cost));
