@@ -823,7 +823,6 @@ function lessonCard(p) {
       <div class="badges">
         ${sec ? `<span class="badge daimon-badge">第${sec.no}問</span>` : ""}
         <span class="badge">${escapeHtml(p.unit)}</span>
-        ${sims.length ? `<span class="badge done">シミュレーション ${sims.length}</span>` : `<span class="badge">シミュレーションなし</span>`}
       </div>
       <h3>${inline(p.title)}</h3>
       <p>${sims.length ? sims.map((x) => escapeHtml(x.title)).join("／") : inline(p.experiment)}</p>
