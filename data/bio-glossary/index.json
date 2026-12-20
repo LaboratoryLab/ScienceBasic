@@ -1,3 +1,10 @@
 {
-  "files": ["gene-expression.json", "body-defense.json", "vegetation.json"]
+  "files": [
+    "life-features.json",
+    "cell-cycle.json",
+    "gene-expression.json",
+    "body-defense.json",
+    "vegetation.json",
+    "ecosystem-balance.json"
+  ]
 }
