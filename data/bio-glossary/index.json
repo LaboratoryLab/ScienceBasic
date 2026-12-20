@@ -5,6 +5,8 @@
     "dna.json",
     "cell-cycle.json",
     "gene-expression.json",
+    "regulation.json",
+    "body-fluid.json",
     "body-defense.json",
     "vegetation.json",
     "ecosystem-balance.json"
