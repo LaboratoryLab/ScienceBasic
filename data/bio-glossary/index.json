@@ -1,5 +1,6 @@
 {
   "files": [
+    "cell-structure.json",
     "life-features.json",
     "cell-cycle.json",
     "gene-expression.json",
