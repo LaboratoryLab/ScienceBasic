@@ -2,6 +2,7 @@
   "files": [
     "cell-structure.json",
     "life-features.json",
+    "dna.json",
     "cell-cycle.json",
     "gene-expression.json",
     "body-defense.json",
