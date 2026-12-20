@@ -793,7 +793,6 @@
       "id": "gene-expression",
       "term": "遺伝子の発現",
       "yomi": "いでんしのはつげん",
-      "aliases": ["発現"],
       "brief": "DNAの遺伝情報をもとに、転写と翻訳によってタンパク質がつくられること。",
       "questions": [
         {

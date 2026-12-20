@@ -9,6 +9,7 @@
     "body-fluid.json",
     "body-defense.json",
     "vegetation.json",
+    "biome.json",
     "ecosystem-balance.json"
   ]
 }
