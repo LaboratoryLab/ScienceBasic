@@ -1269,3 +1269,8 @@ body.sim-open {
     grid-template-columns: 1fr;
   }
 }
+
+/* 用語集のまとめの一覧の表：説明の列は左寄せ */
+.gl-summary table.data td {
+  text-align: left;
+}

@@ -1,7 +1,7 @@
 // 用語集（知識の確認）。語のデータは科目ごとのフォルダ（js/subjects.js の glossary.dir）に、小単元ごとのファイルで置く。
 // 一覧（#yg）は単元 → 小単元 → ファイルの順。語のページは #yg-<語のid>。
-// 語のページは共通テスト方式の4択の問だけで始まり、全問答え合わせすると、その語のまとめ（各問の point）と
-// 紛らわしい語のまとめ（brief）が出る。ここは画面の文字列づくりと検索だけ。読み込み・画面の切り替えは js/app.js。
+// 語のページは共通テスト方式の4択の問だけで始まり（選択肢を選ぶとその場で正誤と解説が出る）、全問答えると、その語のまとめ（各問の point）と
+// 紛らわしい語のまとめ（brief）が出る（語に table があれば、そのあとに一覧の表）。ここは画面の文字列づくりと検索だけ。読み込み・画面の切り替えは js/app.js。
 import { blocks, inline, escapeHtml, circled } from "./text.js";
 
 // 検索用に表記をそろえる：全角英数→半角、大文字→小文字、カタカナ→ひらがな、空白を除く
@@ -29,7 +29,7 @@ export function termRow(t, href) {
     </li>`;
 }
 
-// 1問（4択）。答え合わせの結果は .result に入る
+// 1問（4択）。選択肢を選んだ時点で答え合わせし、結果は .result に入る
 export function glossaryQuestionHtml(t, q, i) {
   return `
     <div class="question" data-qi="${i}">
@@ -46,12 +46,11 @@ export function glossaryQuestionHtml(t, q, i) {
           )
           .join("")}
       </ul>
-      <div class="check-row"><button class="btn small" type="button" data-action="check">この問の解答を見る</button></div>
       <div class="result" hidden></div>
     </div>`;
 }
 
-// about（誤りの選択肢が何の説明か）：用語集の語ならその語へのリンク、それ以外は名前のまま
+// about（誤りの選択肢が何の説明か、example なら何の代表例か）：用語集の語ならその語へのリンク、それ以外は名前のまま
 function aboutHtml(about, byId, hrefOf) {
   const other = byId.get(about);
   return other ? `<a href="${hrefOf(other.id)}">${inline(other.term)}</a>` : inline(about);
@@ -64,12 +63,22 @@ export function glossaryResultHtml(q, picked, byId, hrefOf) {
   const rows = q.choices
     .map((c, k) => {
       const mark = c.ok ? `<span class="gl-ok">正</span>` : `<span class="gl-ng">誤</span>`;
-      const about = !c.ok && c.about ? `${aboutHtml(c.about, byId, hrefOf)}の説明。` : "";
+      const about = !c.ok && c.about ? `${aboutHtml(c.about, byId, hrefOf)}の${c.example ? "代表例" : "説明"}。` : "";
       return `<li><span class="num">${circled(k + 1)}</span>${mark}<span>${about}${c.why ? inline(c.why) : c.ok ? "正しい。" : ""}</span></li>`;
     })
     .join("");
-  return `<p class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : picked < 0 ? "未解答" : "不正解"}　正解は${circled(ans + 1)}</p>
+  return `<p class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正解は${circled(ans + 1)}</p>
     <ul class="gl-explain">${rows}</ul>`;
+}
+
+// まとめのあとの一覧の表（同じ小単元の語で共有する。例：樹林と代表的な樹木）
+function tableHtml(tb) {
+  return `
+    <h2>${inline(tb.title)}</h2>
+    <div class="table-wrap"><table class="data">
+      <thead><tr>${tb.headers.map((h) => `<th>${inline(h)}</th>`).join("")}</tr></thead>
+      <tbody>${tb.rows.map((r) => `<tr>${r.map((c, k) => (k === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join("")}</tr>`).join("")}</tbody>
+    </table></div>`;
 }
 
 // 全問を答え合わせしたあとのまとめ：その語（各問の point）と、紛らわしい語それぞれ（brief）
@@ -87,7 +96,7 @@ export function glossarySummaryHtml(t, byId, hrefOf) {
     <dl class="gl-confs">
       <div class="gl-conf-self"><dt>${inline(t.term)}</dt><dd>${inline(t.brief)}</dd></div>
       ${confs.map((c) => `<div><dt>${c.name}</dt><dd>${inline(c.brief)}</dd></div>`).join("")}
-    </dl>`;
+    </dl>${t.table ? tableHtml(t.table) : ""}`;
 }
 
 export { blocks, inline, escapeHtml };

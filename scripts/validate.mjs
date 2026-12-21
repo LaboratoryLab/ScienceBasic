@@ -501,10 +501,11 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
 }
 
 // ---------- 用語集（js/subjects.js の glossary.dir） ----------
-const TOPIC_KEYS = ["id", "unit", "topic", "terms"];
-const TERM_KEYS = ["id", "term", "yomi", "aliases", "brief", "questions", "confusables", "links"];
+const TOPIC_KEYS = ["id", "unit", "topic", "tables", "terms"];
+const TABLE_KEYS = ["id", "title", "headers", "rows"];
+const TERM_KEYS = ["id", "term", "yomi", "aliases", "brief", "questions", "confusables", "links", "table"];
 const QUESTION_KEYS = ["stem", "choices", "point"];
-const CHOICE_KEYS = ["text", "ok", "about", "why"];
+const CHOICE_KEYS = ["text", "ok", "about", "example", "why"];
 // 出どころ（模試・試験の名前や年度）は公開データに書かない（kyoutsu-kiso/glossary-notes.md に控える）
 const SOURCE_WORDS = /模試|本試|追試|過去問|センター試験|\d{4}\s*年度/;
 let glossaryTotal = 0;
@@ -554,6 +555,34 @@ for (const subj of SUBJECTS.filter((x) => x.glossary)) {
     if (str(file, tp, "unit") && !subj.units.includes(tp.unit))
       err(file, `unit "${tp.unit}" は${subj.name}の単元にない（${subj.units.join(" / ")}）`);
     str(file, tp, "topic");
+    // 一覧の表（まとめのあとに出す）：語の table にこの id を書く
+    const tableIds = new Set();
+    if (tp.tables !== undefined) {
+      if (!Array.isArray(tp.tables)) err(file, "tables は配列にする");
+      else
+        tp.tables.forEach((tb, k) => {
+          const tw = `tables[${k}]`;
+          if (!tb || typeof tb !== "object") return err(file, `${tw} がオブジェクトでない`);
+          for (const key of Object.keys(tb))
+            if (!TABLE_KEYS.includes(key)) err(file, `${tw}.${key} は書けない（${TABLE_KEYS.join(" / ")}）`);
+          if (str(file, tb, "id", `${tw}.id`)) {
+            if (tableIds.has(tb.id)) err(file, `${tw}.id "${tb.id}" が重複`);
+            tableIds.add(tb.id);
+          }
+          str(file, tb, "title", `${tw}.title`);
+          const cols = Array.isArray(tb.headers) ? tb.headers.length : 0;
+          if (cols < 2 || !tb.headers.every((h) => typeof h === "string" && h)) err(file, `${tw}.headers は2つ以上の見出しの配列にする`);
+          if (!Array.isArray(tb.rows) || !tb.rows.length) err(file, `${tw}.rows が空`);
+          else
+            tb.rows.forEach((r, ri) => {
+              if (!Array.isArray(r) || r.length !== cols || !r.every((c) => typeof c === "string" && c))
+                err(file, `${tw}.rows[${ri}] は見出しと同じ数（${cols}）の文字列にする`);
+            });
+        });
+    }
+    for (const x of Array.isArray(tp.terms) ? tp.terms : [])
+      if (x && x.table !== undefined && !tableIds.has(x.table))
+        err(file, `語 ${x.id} の table "${x.table}" がこのファイルの tables にない`);
     if (!Array.isArray(tp.terms) || !tp.terms.length) {
       err(file, "terms（語の配列）が空");
       continue;
@@ -603,9 +632,15 @@ for (const subj of SUBJECTS.filter((x) => x.glossary)) {
         if (c.ok !== undefined && c.ok !== true) err(file, `${cw}.ok は true だけ書く（誤りの選択肢には書かない）`);
         if (c.ok) {
           if (c.about !== undefined) err(file, `${cw} 正解の選択肢に about は書かない`);
+          if (c.example !== undefined) err(file, `${cw} 正解の選択肢に example は書かない`);
           if (c.why !== undefined) str(file, c, "why", `${cw}.why`);
         } else {
-          str(file, c, "why", `${cw}.why`);
+          // about があれば画面に「〇〇の説明。」と出るので、why は足すことがあるときだけ（同じ文をくり返さない）
+          if (c.about === undefined || c.why !== undefined) str(file, c, "why", `${cw}.why`);
+          if (c.about !== undefined && typeof c.why === "string" && c.why.startsWith(`${c.about}の説明`))
+            err(file, `${cw}.why が about と同じ書き出し（画面では「〇〇の説明。」のあとに続く）`);
+          if (c.example !== undefined && c.example !== true) err(file, `${cw}.example は true だけ書く`);
+          if (c.example && c.about === undefined) err(file, `${cw}.example は about といっしょに書く`);
           if (c.about !== undefined && str(file, c, "about", `${cw}.about`)) {
             if (c.about === t.id) err(file, `${cw}.about が自分自身`);
             const same = !termIds.has(c.about) && terms.find(([, , x]) => x.term === c.about);

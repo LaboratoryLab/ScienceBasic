@@ -1025,7 +1025,15 @@ async function loadGlossary(s = subject) {
   const index = await fetchJson(`${s.glossary.dir}/index.json`);
   const topics = await Promise.all(index.files.map((f) => fetchJson(`${s.glossary.dir}/${f}`)));
   const order = topics.map((t, i) => [t, i]).sort((a, b) => s.units.indexOf(a[0].unit) - s.units.indexOf(b[0].unit) || a[1] - b[1]);
-  glossaryCache[s.key] = order.flatMap(([t]) => t.terms.map((x) => ({ ...x, unit: t.unit, topic: t.topic })));
+  // 語の table（id）は、同じファイルの tables の表そのものに置きかえる
+  glossaryCache[s.key] = order.flatMap(([t]) =>
+    t.terms.map((x) => ({
+      ...x,
+      unit: t.unit,
+      topic: t.topic,
+      table: x.table ? (t.tables || []).find((tb) => tb.id === x.table) : undefined,
+    })),
+  );
   return glossaryCache[s.key];
 }
 
@@ -1036,7 +1044,7 @@ async function renderGlossaryList() {
   const topicsOf = (u) => [...new Set(terms.filter((t) => t.unit === u).map((t) => t.topic))];
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の用語集</h1>
-    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、その語の説明として正しいものを選ぶ4択の問が並んでいます。全問答え合わせすると、その語のまとめと、紛らわしい語のまとめが出ます。</p>
+    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、その語の説明として正しいものを選ぶ4択の問が並んでいます。選択肢を選ぶとその場で正誤と解説が出て、全問答えると、その語のまとめと、紛らわしい語のまとめが出ます。</p>
     <div class="gl-search">
       <input type="search" class="gl-input" placeholder="語を探す（ひらがな・カタカナどちらでも）" aria-label="語を探す" autocomplete="off" />
     </div>
@@ -1151,7 +1159,7 @@ async function renderGlossaryTerm(id) {
     </div>
     <h1 class="gl-title">${inline(t.term)}<span class="gl-yomi">${escapeHtml(t.yomi)}</span></h1>
     ${t.aliases && t.aliases.length ? `<p class="gl-alias">別の呼び方：${t.aliases.map(inline).join("、")}</p>` : ""}
-    <p class="lead-note">全${t.questions.length}問。1問ずつ「この問の解答を見る」で答え合わせしましょう。全問答え合わせすると、${inline(t.term)}のまとめと、紛らわしい語のまとめが出ます。</p>
+    <p class="lead-note">全${t.questions.length}問。選択肢を選ぶと、その場で正誤と解説が出ます。全問答えると、${inline(t.term)}のまとめと、紛らわしい語のまとめが出ます。</p>
     <div class="gl-quiz"></div>
     <h2>このアプリで確かめる</h2>
     ${links.length ? `<ul class="gl-links">${links.join("")}</ul>` : `<p class="lead-note">この語が出てくる問題は、まだありません。</p>`}
@@ -1174,10 +1182,11 @@ async function renderGlossaryTerm(id) {
     let done = 0;
     quiz.querySelectorAll(".question").forEach((box) => {
       const q = t.questions[Number(box.dataset.qi)];
-      box.querySelector('[data-action="check"]').addEventListener("click", () => {
-        const sel = box.querySelector("input:checked");
-        const picked = sel ? Number(sel.value) : -1;
-        box.querySelector(".check-row").remove();
+      // 選択肢を選んだ時点で答え合わせする（「解答する」は挟まない）
+      box.querySelector(".choices").addEventListener("change", (e) => {
+        if (!e.target.matches('input[type="radio"]') || box.dataset.answered) return;
+        box.dataset.answered = "1";
+        const picked = Number(e.target.value);
         box.querySelectorAll("input").forEach((x) => (x.disabled = true));
         box.querySelectorAll(".choices label").forEach((lb, k) => {
           if (q.choices[k].ok) lb.classList.add("correct");

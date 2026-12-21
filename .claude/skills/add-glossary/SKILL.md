@@ -17,7 +17,7 @@ description: 用語集（data/bio-glossary/）に語を追加する、または�
    - どの模試のどの問から取ったか、自分で補った誤りの選択肢はどれかを glossary-notes.md に書く。
 
 3. **語を書く**
-   - `brief` → 問（`stem`・4つの `choices`・`point`）→ `confusables` の順に書く。誤りの選択肢には `why`、別の語の説明そのものなら `about`。
+   - `brief` → 問（`stem`・4つの `choices`・`point`）→ `confusables` の順に書く。誤りの選択肢には `why`、別の語の説明そのものなら `about`、別の語の例を並べたものなら `about` と `example: true`。
    - 正解の番号が偏っていないか確かめる（validate も見る）。
 
 4. **アプリへのリンクを付ける**
