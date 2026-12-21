@@ -5,6 +5,7 @@ import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
 import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
 import { normalize, matches, termRow, glossaryQuestionHtml, glossaryResultHtml, glossarySummaryHtml } from "./glossary.js";
+import { renderCalcList, renderCalcGen } from "./calc.js";
 
 const app = document.getElementById("app");
 const SUBJECT_KEY = "kyoutsu-kiso:subject";
@@ -31,13 +32,15 @@ function setSubject(s) {
   document.title = s.appName;
   document.querySelector(".brand-name").textContent = s.appName;
   document.querySelector(".brand").setAttribute("href", `#${s.prefix}home`);
-  const tabs = { problems: "home", sims: "sims", jk: "jk", je: "je", glossary: "yg", record: "record" };
+  const tabs = { problems: "home", sims: "sims", calc: "calc", jk: "jk", je: "je", glossary: "yg", record: "record" };
   document.querySelectorAll(".tabs a").forEach((a) => {
     a.setAttribute("href", `#${s.prefix}${tabs[a.dataset.tab]}`);
     // ③実践解説・④実践演習は、その問題がある科目（生物基礎）だけに出す
     if (a.dataset.tab === "jk" || a.dataset.tab === "je") a.hidden = !s.jissen;
     // 用語集は、語のデータがある科目だけに出す
     if (a.dataset.tab === "glossary") a.hidden = !s.glossary;
+    // 計算問題（自動でつくる計算練習）は、その設定がある科目（化学基礎）だけに出す
+    if (a.dataset.tab === "calc") a.hidden = !s.calc;
   });
   document.querySelectorAll(".subject-switch a").forEach((a) => {
     const on = a.dataset.subject === s.key;
@@ -1292,7 +1295,7 @@ async function renderRecord(only = "") {
 // URLの # 以降は英数字とハイフンだけにする（埋め込み表示でも壊れないように）。
 // 科目の prefix（生物基礎は空、化学基礎は c-）のあとに：
 // home 問題一覧 / d-<番号> 共通テストの大問で絞り込み / review 前回間違えた問題 / p-<問題id> / sims 授業用の一覧 / sims-d-<番号> / lesson-<問題id> 授業用ページ / sim-<id> シミュレーション単体 /
-// jk ③実践解説の一覧 / jk-<問題id> / je ④実践演習の一覧 / je-<問題id>（以前の型別の一覧 jks-<型>・jes-<型> は一覧を出す） / yg 用語集 / yg-<語のid> / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
+// jk ③実践解説の一覧 / jk-<問題id> / je ④実践演習の一覧 / je-<問題id>（以前の型別の一覧 jks-<型>・jes-<型> は一覧を出す） / yg 用語集 / yg-<語のid> / calc 計算問題の一覧（化学基礎）/ calc-<分野id> 計算問題をつくって解く / record 学習記録（record-p 問題演習だけ・record-j 実践演習だけ）
 async function route() {
   clearView();
   let h = location.hash.replace(/^#/, "");
@@ -1321,7 +1324,13 @@ async function route() {
     else if ((m = rest.match(/^je-([a-z0-9-]+)$/))) await renderJissen(m[1], "p");
     else if (rest === "yg") await renderGlossaryList();
     else if ((m = rest.match(/^yg-([a-z0-9-]+)$/))) await renderGlossaryTerm(m[1]);
-    else if (rest === "review") await renderList({ review: true });
+    else if (rest === "calc" && subject.calc) {
+      setTab("calc");
+      renderCalcList(app, { subject, link });
+    } else if ((m = rest.match(/^calc-([a-z0-9-]+)$/)) && subject.calc) {
+      setTab("calc");
+      renderCalcGen(app, m[1], { subject, link, scrollToTop });
+    } else if (rest === "review") await renderList({ review: true });
     else if ((m = rest.match(/^d-(\d+)$/))) await renderList({ section: Number(m[1]) });
     else await renderList();
   } catch (e) {

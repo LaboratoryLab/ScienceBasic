@@ -7,6 +7,7 @@
 //            units を持つ大問は単元で問題が決まる。units がない大問には、問題の daimon（大問の番号）で入れる
 //   jissen  ③実践解説・④実践演習（グラフ・図の読み取り）。dir は問題データのフォルダ、skills は読み取りの型（問題の skills の番号）。
 //           ない科目では③④のタブを出さない
+//   calc    計算問題（js/calc-gen.js が数値を変えて問題をつくる計算練習）。true の科目だけに計算問題のタブを出す
 //   glossary 用語集（知識の確認）。dir は語のデータのフォルダ（index.json と小単元ごとのファイル）。ない科目では用語集のタブを出さない
 export const SUBJECTS = [
   {
@@ -47,6 +48,7 @@ export const SUBJECTS = [
       { no: 1, title: "小問集合（知識・小計算）" },
       { no: 2, title: "実験・探究の総合問題" },
     ],
+    calc: true,
   },
 ];
 

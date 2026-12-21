@@ -1274,3 +1274,57 @@ body.sim-open {
 .gl-summary table.data td {
   text-align: left;
 }
+
+/* ---------- 計算問題（#c-calc） ---------- */
+.crumb {
+  margin: 0 0 4px;
+  font-size: 0.9rem;
+}
+
+.calc-type-list {
+  margin: 6px 0 0;
+  padding-left: 1.2em;
+  font-size: 0.85rem;
+  color: var(--muted, #555);
+}
+
+.calc-types {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.calc-type {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.calc-type input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+}
+
+.calc-setup h2 {
+  font-size: 1rem;
+}
+
+.calc-note {
+  margin: 0 0 8px;
+  color: var(--muted, #555);
+}
+
+.badge.calc-type-badge {
+  margin-left: 4px;
+  vertical-align: 1px;
+}
+
+.calc-score h2 {
+  margin-top: 0;
+}
