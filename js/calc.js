@@ -1,6 +1,6 @@
 // 化学基礎の計算問題ページ（#c-calc 一覧, #c-calc-<分野id> 問題をつくって解くページ）。
 // 問題は js/calc-gen.js が毎回新しい数値でつくる。読み込みと画面の切り替えは js/app.js。
-// 学習記録は分野ごとに calc:<分野id> で残す（回数と前回の正答）。つくった問題はこのタブを閉じるまで sessionStorage に残す。
+// 1問ずつ答え合わせする（用語集と同じ）。学習記録は全問答えたときに、分野ごとに calc:<分野id> で残す（回数と前回の正答）。つくった問題はこのタブを閉じるまで sessionStorage に残す。
 import { inline, blocks, escapeHtml } from "./text.js";
 import { parseNumber } from "./answer.js";
 import { KINDS, findKind, generate, isCorrect, CONSTANTS_NOTE } from "./calc-gen.js";
@@ -30,7 +30,7 @@ export function renderCalcList(app, { subject, link }) {
   const units = subject.units.filter((u) => KINDS.some((k) => k.unit === u));
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の計算問題</h1>
-    <p class="lead-note">共通テストでよく出る計算を、数値を変えて何度でも練習できます。分野を選ぶと、出したい問題の種類と問題数を選んで問題をつくれます。答えは数値で入力し、ヒントで途中式を1行ずつ見られます。</p>
+    <p class="lead-note">共通テストでよく出る計算を、数値を変えて何度でも練習できます。分野を選ぶと、出したい問題の種類と問題数を選んで問題をつくれます。答えは数値で入力して1問ずつ「解答する」で答え合わせし、ヒントで途中式を1行ずつ見られます。</p>
     ${units
       .map(
         (u) => `
@@ -128,15 +128,18 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
     if (make()) scrollToTop(area);
   });
 
+  // 用語集と同じく1問ずつ答え合わせする。各問の「解答する」（入力欄で Enter でもよい）で、その問の正誤・途中式・解説が出る。
+  // 1問でも答えると下に「やり直す」が出て、全問答えると結果と「新しい問題をつくる」が出る（記録はそのとき残す）
   function showSet() {
     const items = state.items;
+    const results = {};
     area.innerHTML = `
       <section class="panel questions calc-qs">
         <p class="calc-note"><small>${inline(CONSTANTS_NOTE)}</small></p>
         ${items.map((q, i) => questionHtml(q, i)).join("")}
         <div class="nav-row">
           <button class="btn secondary" type="button" data-action="reset" hidden>やり直す</button>
-          <button class="btn grade-btn" type="button" data-action="grade">解答する</button>
+          <span></span>
         </div>
       </section>
       <section class="panel calc-score" hidden></section>`;
@@ -157,18 +160,32 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
         if (w) w.remove();
       }),
     );
-    area.querySelector('[data-action="grade"]').addEventListener("click", () => {
-      if (!checkInputs(area, items)) return;
-      let correct = 0;
-      const perQ = {};
-      items.forEach((q, i) => {
-        const ok = gradeOne(area.querySelector(`.question[data-i="${i}"]`), q);
-        perQ[`q${i + 1}`] = ok;
-        if (ok) correct++;
-      });
-      record.save(recKey(kind), correct, items.length, perQ);
-      area.querySelector('[data-action="grade"]').disabled = true;
+
+    const answerOne = (i) => {
+      const box = area.querySelector(`.question[data-i="${i}"]`);
+      if (box.dataset.answered || !checkInput(box, items[i])) return;
+      box.dataset.answered = "1";
+      results[`q${i + 1}`] = gradeOne(box, items[i]);
+      box.querySelector(".check-row").remove();
       area.querySelector('[data-action="reset"]').hidden = false;
+      if (Object.keys(results).length === items.length) finish();
+    };
+    area.querySelectorAll(".calc-qs .question").forEach((box) => {
+      const i = Number(box.dataset.i);
+      box.querySelector('[data-action="check"]').addEventListener("click", () => answerOne(i));
+      box.querySelectorAll(".num-input").forEach((x) =>
+        x.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            answerOne(i);
+          }
+        }),
+      );
+    });
+
+    const finish = () => {
+      const correct = Object.values(results).filter(Boolean).length;
+      record.save(recKey(kind), correct, items.length, results);
       const score = area.querySelector(".calc-score");
       score.hidden = false;
       score.innerHTML = `
@@ -178,8 +195,7 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
       score.querySelector('[data-action="again"]').addEventListener("click", () => {
         if (make()) scrollToTop(area);
       });
-      scrollToTop(score);
-    });
+    };
     area.querySelector('[data-action="reset"]').addEventListener("click", () => {
       showSet();
       scrollToTop(area);
@@ -204,6 +220,7 @@ function questionHtml(q, i) {
       <div class="num-answer">${inputs}</div>
       <div class="hint-row"><button class="btn secondary small" data-action="hint" type="button">ヒント（途中式を1行ずつ見る）</button></div>
       <ol class="steps" hidden>${q.steps.map((s) => `<li hidden>${inline(s)}</li>`).join("")}</ol>
+      <div class="nav-row check-row"><button class="btn grade-btn" type="button" data-action="check">解答する</button></div>
       <div class="result" hidden></div>
     </div>`;
 }
@@ -227,32 +244,26 @@ function readValue(box, q) {
   return { v, state: Number.isFinite(v) ? "ok" : "bad" };
 }
 
-function checkInputs(area, items) {
-  let first = null;
-  items.forEach((q, i) => {
-    const box = area.querySelector(`.question[data-i="${i}"]`);
-    const old = box.querySelector(".input-warn");
-    if (old) old.remove();
-    const { state } = readValue(box, q);
-    const msg =
-      state === "bad"
+// 答え合わせの前に、入力が読めるかを調べる。読めなければ注意を出して採点しない（1問ずつ答えるので、空のときも注意する）
+function checkInput(box, q) {
+  const old = box.querySelector(".input-warn");
+  if (old) old.remove();
+  const { state } = readValue(box, q);
+  const msg =
+    state === "empty"
+      ? "答えの数値を入れてから「解答する」を押してください。わからないときは、ヒントで途中式を見られます。"
+      : state === "bad"
         ? "数値として読めません。数字を入れてください（単位は書かなくてかまいません）。"
         : state === "range"
           ? "左の欄は 1 以上 10 未満の数にして、10 の何乗かを右の欄に入れてください（例：1.5 × 10<sup>23</sup>）。"
           : "";
-    if (!msg) return;
-    box.querySelector(".num-answer").insertAdjacentHTML("afterend", `<p class="input-warn" role="alert">${msg}</p>`);
-    first = first || box;
-  });
-  if (first) {
-    first.scrollIntoView({ block: "start" });
-    return false;
-  }
-  return true;
+  if (!msg) return true;
+  box.querySelector(".num-answer").insertAdjacentHTML("afterend", `<p class="input-warn" role="alert">${msg}</p>`);
+  return false;
 }
 
 function gradeOne(box, q) {
-  const { v, state } = readValue(box, q);
+  const { v } = readValue(box, q);
   const ok = isCorrect(v, q);
   box.querySelectorAll(".num-input").forEach((x) => {
     x.disabled = true;
@@ -267,7 +278,7 @@ function gradeOne(box, q) {
   const res = box.querySelector(".result");
   res.hidden = false;
   res.innerHTML = `
-    <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}${state === "empty" ? "（未入力）" : ""}　答え：${inline(q.display)}${q.unit ? ` ${inline(q.unit)}` : ""}</div>
+    <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　答え：${inline(q.display)}${q.unit ? ` ${inline(q.unit)}` : ""}</div>
     ${blocks(q.explanation)}`;
   return ok;
 }
