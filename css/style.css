@@ -1364,6 +1364,11 @@ body.sim-open {
   margin-bottom: 0;
 }
 
+/* リンクで作ったボタン（「実践的な計算問題に挑戦」）に下線を出さない */
+a.btn {
+  text-decoration: none;
+}
+
 .jissen-lead h2 {
   margin-top: 0;
   font-size: 1.05rem;
