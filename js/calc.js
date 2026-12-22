@@ -1,7 +1,9 @@
 // 化学基礎の計算問題ページ（#c-calc 一覧, #c-calc-<分野id> 問題をつくって解くページ）。
 // 問題は js/calc-gen.js が毎回新しい数値でつくる。読み込みと画面の切り替えは js/app.js。
 // 1問ずつ答え合わせする（用語集と同じ）。学習記録は全問答えたときに、分野ごとに calc:<分野id> で残す（回数と前回の正答）。つくった問題はこのタブを閉じるまで sessionStorage に残す。
-import { inline, blocks, escapeHtml } from "./text.js";
+import { inline, blocks, escapeHtml, circled } from "./text.js";
+import { JISSEN, generateJissen } from "./calc-jissen.js";
+import { mountFigure } from "./graph.js";
 import { parseNumber } from "./answer.js";
 import { KINDS, findKind, generate, isCorrect, CONSTANTS_NOTE, LEVEL_NAMES, levelCounts } from "./calc-gen.js";
 import * as record from "./record.js";
@@ -30,7 +32,12 @@ export function renderCalcList(app, { subject, link }) {
   const units = subject.units.filter((u) => KINDS.some((k) => k.unit === u));
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の計算問題</h1>
-    <p class="lead-note">共通テストでよく出る計算を、数値を変えて何度でも練習できます。分野を選ぶと、出したい問題の種類と問題数を選んで問題をつくれます。答えは数値で入力して1問ずつ「解答する」で答え合わせし、ヒントで途中式を1行ずつ見られます。</p>
+    <p class="lead-note">共通テストでよく出る計算を、数値を変えて何度でも練習できます。分野を選ぶと、出したい問題の種類と問題数を選んで問題をつくれます。基礎 → 中難易度 → 高難易度 の順に出ます。答えは数値で入力して1問ずつ「解答する」で答え合わせし、ヒントで途中式を1行ずつ見られます。</p>
+    <section class="panel calc-jissen-entry">
+      <h2>実践的な計算問題</h2>
+      <p>共通テスト・模試の形の大問です。実験の場面の文章や表・グラフを読み取り、いくつかの計算をつないで答えます。数値は毎回変わります。</p>
+      <div class="nav-row"><a class="btn grade-btn" href="${link("calc-jissen")}">実践的な計算問題に挑戦</a></div>
+    </section>
     ${units
       .map(
         (u) => `
@@ -57,7 +64,8 @@ export function renderCalcList(app, { subject, link }) {
 }
 
 // ---------- 問題をつくって解くページ ----------
-export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
+export function renderCalcGen(app, id, { subject, link, scrollToTop, addCleanup = () => {} }) {
+  if (id === "jissen") return renderCalcJissen(app, { link, scrollToTop, addCleanup });
   const kind = findKind(id);
   if (!kind) {
     app.innerHTML = `<p class="error">計算問題「${escapeHtml(id)}」が見つかりません。</p><p><a href="${link("calc")}">計算問題の一覧へ</a></p>`;
@@ -153,43 +161,10 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
       </section>
       <section class="panel calc-score" hidden></section>`;
 
-    area.querySelectorAll('[data-action="hint"]').forEach((btn) =>
-      btn.addEventListener("click", () => {
-        const box = btn.closest(".question");
-        const hidden = box.querySelectorAll(".steps li[hidden]");
-        if (hidden.length) hidden[0].hidden = false;
-        box.querySelector(".steps").hidden = false;
-        if (hidden.length <= 1) btn.disabled = true;
-        btn.textContent = hidden.length <= 1 ? "途中式はここまで" : "次の行を見る";
-      }),
-    );
-    area.querySelectorAll(".num-input").forEach((x) =>
-      x.addEventListener("input", () => {
-        const w = x.closest(".question").querySelector(".input-warn");
-        if (w) w.remove();
-      }),
-    );
-
-    const answerOne = (i) => {
-      const box = area.querySelector(`.question[data-i="${i}"]`);
-      if (box.dataset.answered || !checkInput(box, items[i])) return;
-      box.dataset.answered = "1";
-      results[`q${i + 1}`] = gradeOne(box, items[i]);
-      box.querySelector(".check-row").remove();
+    wireQuestions(area.querySelector(".calc-qs"), Object.fromEntries(items.map((q, i) => [String(i), q])), (key, ok) => {
+      results[`q${Number(key) + 1}`] = ok;
       area.querySelector('[data-action="reset"]').hidden = false;
       if (Object.keys(results).length === items.length) finish();
-    };
-    area.querySelectorAll(".calc-qs .question").forEach((box) => {
-      const i = Number(box.dataset.i);
-      box.querySelector('[data-action="check"]').addEventListener("click", () => answerOne(i));
-      box.querySelectorAll(".num-input").forEach((x) =>
-        x.addEventListener("keydown", (e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            answerOne(i);
-          }
-        }),
-      );
     });
 
     const finish = () => {
@@ -215,7 +190,9 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
 }
 
 // 1問分。答えは数値で入れる（sci なら「□ × 10^□」の2つの欄）
-function questionHtml(q, i) {
+// opts.label は問の番号の表示、opts.badges は難易度・種類のバッジを出すか（実践問題では出さない）
+function questionHtml(q, i, { label = `問${i + 1}`, badges = true } = {}) {
+  if (q.choices) return choiceHtml(q, i, label);
   const unit = q.unit ? `<span class="num-unit">${inline(q.unit)}</span>` : "";
   const field = (cls, label, placeholder) =>
     `<input class="num-input ${cls}" type="text" inputmode="decimal" autocomplete="off" aria-label="${label}" placeholder="${placeholder}">`;
@@ -224,7 +201,7 @@ function questionHtml(q, i) {
     : `${field("value", "答えの数値", "数値")}${unit}`;
   return `
     <div class="question number" data-i="${i}">
-      <div><span class="q-label">問${i + 1}</span> <span class="badge level-badge lv${q.level || 1}">${LEVEL_NAMES[q.level || 1]}</span> <span class="badge calc-type-badge">${inline(q.typeName)}</span>${blocks(q.prompt)}
+      <div><span class="q-label">${label}</span>${badges ? ` <span class="badge level-badge lv${q.level || 1}">${LEVEL_NAMES[q.level || 1]}</span> <span class="badge calc-type-badge">${inline(q.typeName)}</span>` : ""}${blocks(q.prompt)}
       <p><small>${inline(q.format)}</small></p></div>
       <div class="num-answer">${inputs}</div>
       <div class="hint-row"><button class="btn secondary small" data-action="hint" type="button">ヒント（途中式を1行ずつ見る）</button></div>
@@ -232,6 +209,94 @@ function questionHtml(q, i) {
       <div class="nav-row check-row"><button class="btn grade-btn" type="button" data-action="check">解答する</button></div>
       <div class="result" hidden></div>
     </div>`;
+}
+
+// 選んで答える問（実践問題のマーク式）。選んだ時点で答え合わせする（用語集と同じ）
+function choiceHtml(q, i, label) {
+  return `
+    <div class="question choice-q" data-i="${i}">
+      <div><span class="q-label">${label}</span>${blocks(q.prompt)}</div>
+      <ul class="choices">
+        ${q.choices
+          .map(
+            (c, k) => `
+          <li><label>
+            <input type="radio" name="cq-${i}" value="${k + 1}">
+            <span class="num">${circled(k + 1)}</span>
+            <span>${inline(c)}</span>
+          </label></li>`,
+          )
+          .join("")}
+      </ul>
+      <ol class="steps" hidden>${q.steps.map((s) => `<li>${inline(s)}</li>`).join("")}</ol>
+      <div class="result" hidden></div>
+    </div>`;
+}
+
+function gradeChoice(box, q, picked) {
+  const ok = picked === q.correct;
+  box.querySelectorAll("input").forEach((x) => (x.disabled = true));
+  box.querySelectorAll(".choices label").forEach((lb, k) => {
+    if (k + 1 === q.correct) lb.classList.add("correct");
+    else if (k + 1 === picked) lb.classList.add("wrong");
+  });
+  const steps = box.querySelector(".steps");
+  steps.hidden = false;
+  steps.insertAdjacentHTML("beforebegin", `<h3 class="steps-title">途中式</h3>`);
+  const res = box.querySelector(".result");
+  res.hidden = false;
+  res.innerHTML = `
+    <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正答：${circled(q.correct)} ${inline(q.choices[q.correct - 1])}</div>
+    ${blocks(q.explanation)}`;
+  return ok;
+}
+
+// 問を1問ずつ答え合わせできるようにする。数値の問は「解答する」か Enter、選ぶ問は選んだ時点。onAnswer(番号, 正誤) を呼ぶ
+function wireQuestions(root, items, onAnswer) {
+  root.querySelectorAll('[data-action="hint"]').forEach((btn) =>
+    btn.addEventListener("click", () => {
+      const box = btn.closest(".question");
+      const hidden = box.querySelectorAll(".steps li[hidden]");
+      if (hidden.length) hidden[0].hidden = false;
+      box.querySelector(".steps").hidden = false;
+      if (hidden.length <= 1) btn.disabled = true;
+      btn.textContent = hidden.length <= 1 ? "途中式はここまで" : "次の行を見る";
+    }),
+  );
+  root.querySelectorAll(".num-input").forEach((x) =>
+    x.addEventListener("input", () => {
+      const w = x.closest(".question").querySelector(".input-warn");
+      if (w) w.remove();
+    }),
+  );
+  root.querySelectorAll(".question").forEach((box) => {
+    const key = box.dataset.i;
+    const q = items[key];
+    if (q.choices) {
+      box.querySelector(".choices").addEventListener("change", (e) => {
+        if (!e.target.matches('input[type="radio"]') || box.dataset.answered) return;
+        box.dataset.answered = "1";
+        onAnswer(key, gradeChoice(box, q, Number(e.target.value)));
+      });
+      return;
+    }
+    const answerOne = () => {
+      if (box.dataset.answered || !checkInput(box, q)) return;
+      box.dataset.answered = "1";
+      const ok = gradeOne(box, q);
+      box.querySelector(".check-row").remove();
+      onAnswer(key, ok);
+    };
+    box.querySelector('[data-action="check"]').addEventListener("click", answerOne);
+    box.querySelectorAll(".num-input").forEach((x) =>
+      x.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          answerOne();
+        }
+      }),
+    );
+  });
 }
 
 // 入力を読む。state は empty・bad・range（仮数が 1 以上 10 未満でない）・ok
@@ -290,4 +355,162 @@ function gradeOne(box, q) {
     <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　答え：${inline(q.display)}${q.unit ? ` ${inline(q.unit)}` : ""}</div>
     ${blocks(q.explanation)}`;
   return ok;
+}
+
+// ---------- 実践的な計算問題（共通テスト・模試の形の大問） ----------
+// テーマを選び、大問の数（1〜3）を選んでつくる。大問ごとにリード文（表・グラフ）と小問が並び、小問は1問ずつ答え合わせする。
+// 学習記録は calc:jissen で残す。つくった大問はこのタブを閉じるまで sessionStorage に残す
+const JISSEN_KEY = "kyoutsu-kiso:calc:jissen";
+const SET_COUNTS = [1, 2, 3];
+function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
+  let saved = null;
+  try {
+    saved = JSON.parse(sessionStorage.getItem(JISSEN_KEY));
+  } catch {
+    saved = null;
+  }
+  const state = {
+    themes: saved && Array.isArray(saved.themes) ? saved.themes.filter((t) => JISSEN.some((x) => x.id === t)) : JISSEN.map((t) => t.id),
+    count: saved && SET_COUNTS.includes(saved.count) ? saved.count : 1,
+    sets: saved && Array.isArray(saved.sets) ? saved.sets : null,
+  };
+  if (!state.themes.length) state.themes = JISSEN.map((t) => t.id);
+  const save = () => {
+    try {
+      sessionStorage.setItem(JISSEN_KEY, JSON.stringify(state));
+    } catch {
+      // 保存できない環境では、ページを離れると問題が消えるだけ
+    }
+  };
+  let teardown = [];
+  const clearGraphs = () => {
+    teardown.forEach((f) => {
+      try {
+        f && f();
+      } catch {
+        // 片付けに失敗しても画面は作り直す
+      }
+    });
+    teardown = [];
+  };
+  addCleanup(clearGraphs);
+
+  app.innerHTML = `
+    <p class="crumb"><a href="${link("calc")}">← 計算問題の一覧</a></p>
+    <h1>実践的な計算問題</h1>
+    <p class="lead-note">共通テスト・模試の形の大問です。実験の場面の文章や表・グラフを読み、いくつかの計算をつないで答えます。数値で答える問は「解答する」、選ぶ問は選んだ時点で答え合わせします。</p>
+    <section class="panel calc-setup">
+      <h2>出したいテーマ</h2>
+      <div class="calc-types">
+        ${JISSEN.map((t) => `<label class="calc-type"><input type="checkbox" value="${escapeHtml(t.id)}"${state.themes.includes(t.id) ? " checked" : ""}> <span>${inline(t.name)}</span></label>`).join("")}
+      </div>
+      <h2>大問の数</h2>
+      <div class="filters calc-count" role="group" aria-label="大問の数">
+        ${SET_COUNTS.map((n) => `<button class="chip" type="button" data-count="${n}" aria-pressed="${n === state.count}">${n}題</button>`).join("")}
+      </div>
+      <p class="input-warn calc-warn" role="alert" hidden>テーマを1つ以上選んでください。</p>
+      <div class="nav-row"><button class="btn grade-btn" type="button" data-action="make">問題をつくる</button></div>
+    </section>
+    <div class="calc-area"></div>`;
+
+  const area = app.querySelector(".calc-area");
+  const warn = app.querySelector(".calc-warn");
+  const checks = [...app.querySelectorAll(".calc-types input")];
+  const readThemes = () => checks.filter((x) => x.checked).map((x) => x.value);
+  checks.forEach((x) => x.addEventListener("change", () => (warn.hidden = readThemes().length > 0)));
+  app.querySelectorAll(".calc-count .chip").forEach((b) =>
+    b.addEventListener("click", () => {
+      state.count = Number(b.dataset.count);
+      app.querySelectorAll(".calc-count .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
+    }),
+  );
+  const make = () => {
+    state.themes = readThemes();
+    if (!state.themes.length) {
+      warn.hidden = false;
+      return false;
+    }
+    warn.hidden = true;
+    state.sets = generateJissen(state.themes, state.count);
+    save();
+    show();
+    return true;
+  };
+  app.querySelector('[data-action="make"]').addEventListener("click", () => {
+    if (make()) scrollToTop(area);
+  });
+
+  function show() {
+    clearGraphs();
+    const sets = state.sets;
+    const items = {};
+    const results = {};
+    let total = 0;
+    area.innerHTML = `
+      ${sets
+        .map((set, si) => {
+          const head = sets.length > 1 ? `第${si + 1}題　` : "";
+          return `
+        <section class="panel lead jissen-lead" data-set="${si}">
+          <h2>${escapeHtml(head)}${inline(set.title)}</h2>
+          ${blocks(set.lead)}
+          ${set.graphs && set.graphs.length ? `<div class="jissen-figs"></div>` : ""}
+        </section>
+        <section class="panel questions calc-qs">
+          ${set.questions
+            .map((q, qi) => {
+              const key = `${si}-${qi}`;
+              items[key] = q;
+              total++;
+              return questionHtml(q, key, { label: `問${qi + 1}`, badges: false });
+            })
+            .join("")}
+        </section>`;
+        })
+        .join("")}
+      <div class="nav-row">
+        <button class="btn secondary" type="button" data-action="reset" hidden>やり直す</button>
+        <span></span>
+      </div>
+      <section class="panel calc-score" hidden></section>`;
+    sets.forEach((set, si) => {
+      const el = area.querySelector(`.jissen-lead[data-set="${si}"] .jissen-figs`);
+      if (el) {
+        const specs = Object.fromEntries(set.graphs.map((g) => [g.id, g]));
+        teardown.push(
+          mountFigure(
+            el,
+            specs,
+            set.graphs.map((g) => g.id),
+          ),
+        );
+      }
+    });
+    const finish = () => {
+      const correct = Object.values(results).filter(Boolean).length;
+      record.save("calc:jissen", correct, total, results);
+      const score = area.querySelector(".calc-score");
+      score.hidden = false;
+      score.innerHTML = `
+        <h2>結果　${correct} / ${total} 問正解</h2>
+        <p>${correct === total ? "全問正解です。" : "間違えた問は、途中式と解説を見てから「やり直す」で同じ問題を解き直せます。"}別の数値・別のテーマの大問に挑戦するときは「新しい問題をつくる」を押してください。</p>
+        <div class="nav-row"><button class="btn grade-btn" type="button" data-action="again">新しい問題をつくる</button></div>`;
+      score.querySelector('[data-action="again"]').addEventListener("click", () => {
+        if (make()) scrollToTop(area);
+      });
+    };
+    area.querySelectorAll(".calc-qs").forEach((qs) =>
+      wireQuestions(qs, items, (key, ok) => {
+        results[key] = ok;
+        area.querySelector('[data-action="reset"]').hidden = false;
+        if (Object.keys(results).length === total) finish();
+      }),
+    );
+    area.querySelector('[data-action="reset"]').addEventListener("click", () => {
+      show();
+      scrollToTop(area);
+    });
+  }
+
+  if (state.sets && state.sets.length) show();
 }

@@ -1350,3 +1350,25 @@ body.sim-open {
   margin: 6px 0 0;
   font-size: 0.85rem;
 }
+
+/* 実践的な計算問題（#c-calc-jissen） */
+.calc-jissen-entry {
+  border-color: var(--blue, #2f6fb3);
+}
+
+.calc-jissen-entry h2 {
+  margin-top: 0;
+}
+
+.calc-jissen-entry .nav-row {
+  margin-bottom: 0;
+}
+
+.jissen-lead h2 {
+  margin-top: 0;
+  font-size: 1.05rem;
+}
+
+.jissen-figs {
+  margin-top: 8px;
+}

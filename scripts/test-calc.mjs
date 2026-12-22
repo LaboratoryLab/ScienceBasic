@@ -4,6 +4,7 @@
 //   途中式・解説・問題文がある / 本文に未定義（undefined・NaN）が出ない / 同じ問題ばかりにならない
 // 使い方：node scripts/test-calc.mjs [回数（既定 300）]
 import { KINDS, generate, isCorrect, makeOne, levelCounts } from "../js/calc-gen.js";
+import { JISSEN, generateJissen } from "../js/calc-jissen.js";
 
 const N = Number(process.argv[2]) || 300;
 const errors = [];
@@ -45,4 +46,6 @@ if (errors.length) {
   console.error(`\n${errors.length} 件の問題があります`);
   process.exit(1);
 }
-console.log(`OK（${KINDS.length} 分野・基礎 ${KINDS.reduce((a, k) => a + k.types.length, 0)} 種類・中高 ${KINDS.reduce((a, k) => a + (k.levels || []).length, 0)} 種類を各 ${N} 回）`);
+console.log(
+  `OK（${KINDS.length} 分野・基礎 ${KINDS.reduce((a, k) => a + k.types.length, 0)} 種類・中高 ${KINDS.reduce((a, k) => a + (k.levels || []).length, 0)} 種類を各 ${N} 回）`,
+);

@@ -2119,3 +2119,6 @@ export function isCorrect(v, q) {
   const shown = Number(q.display.replace("×10^{", "e").replace("}", ""));
   return Math.abs(v - q.answer) <= Math.abs(q.answer) * 0.02 + 1e-12 || Math.abs(v - shown) <= Math.abs(shown) * 0.005 + 1e-12;
 }
+
+// 実践問題（js/calc-jissen.js）で使う道具
+export { pick, shuffle, clean, giv, fits3, need, answer, eq, Retry, VM, STD };

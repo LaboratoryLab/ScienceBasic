@@ -1329,7 +1329,7 @@ async function route() {
       renderCalcList(app, { subject, link });
     } else if ((m = rest.match(/^calc-([a-z0-9-]+)$/)) && subject.calc) {
       setTab("calc");
-      renderCalcGen(app, m[1], { subject, link, scrollToTop });
+      renderCalcGen(app, m[1], { subject, link, scrollToTop, addCleanup: (f) => cleanups.push(f) });
     } else if (rest === "review") await renderList({ review: true });
     else if ((m = rest.match(/^d-(\d+)$/))) await renderList({ section: Number(m[1]) });
     else await renderList();
