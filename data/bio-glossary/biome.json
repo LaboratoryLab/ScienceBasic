@@ -4,21 +4,75 @@
   "topic": "バイオーム",
   "tables": [
     {
-      "id": "forest-trees",
-      "title": "樹林と代表的な樹木の一覧",
-      "headers": ["樹林", "分布するところ", "代表的な樹木"],
+      "id": "trees-tropical-rainforest",
+      "title": "熱帯多雨林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
       "rows": [
-        ["熱帯多雨林", "熱帯の、一年中雨が多い地域", "フタバガキ類（つる植物や着生植物も多い）"],
-        [
-          "亜熱帯多雨林",
-          "亜熱帯の雨が多い地域（日本では沖縄から九州南端）",
-          "アコウ・ガジュマル、河口の海岸ではヒルギ類（マングローブ林）"
-        ],
-        ["雨緑樹林", "熱帯・亜熱帯の、雨季と乾季がある地域", "チーク"],
-        ["照葉樹林", "暖温帯（日本では九州から関東の低地）", "シイ類（スダジイなど）・カシ類（アラカシなど）・タブノキ・クスノキ"],
-        ["硬葉樹林", "夏に乾燥し冬に雨が多い温帯（地中海沿岸など）", "オリーブ・コルクガシ"],
-        ["夏緑樹林", "冷温帯（日本では東北地方から北海道南部の低地など）", "ブナ・ミズナラ・カエデ類"],
-        ["針葉樹林", "亜寒帯（日本では北海道東北部、本州中部の亜高山帯）", "エゾマツ・トドマツ・シラビソ・コメツガ"]
+        ["フタバガキ類", "高さ50mをこえることもある常緑広葉樹。木材の一部はラワン材と呼ばれる。"],
+        ["ヤシ類", "熱帯に多い常緑の樹木。"],
+        ["ラン類", "樹木ではなく、高い木の幹や枝について育つ着生植物。"]
+      ]
+    },
+    {
+      "id": "trees-subtropical-rainforest",
+      "title": "亜熱帯多雨林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [
+        ["ガジュマル", "幹や枝から気根を垂らす常緑樹。"],
+        ["アコウ", "ガジュマルと同じクワ科イチジク属の常緑樹。"],
+        ["ヘゴ", "木のように高くなるシダ植物（木生シダ）。"],
+        ["ヒルギ類", "河口の海岸で海水につかる場所に生え、マングローブ林をつくる（マングローブは林の名前）。"]
+      ]
+    },
+    {
+      "id": "trees-rain-green-forest",
+      "title": "雨緑樹林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [["チーク", "乾季に葉を落とす落葉広葉樹。"]]
+    },
+    {
+      "id": "trees-evergreen-broadleaf-forest",
+      "title": "照葉樹林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [
+        ["スダジイ", "シイ類の代表。"],
+        ["アラカシ・シラカシ", "カシ類の代表。"],
+        ["タブノキ", "クスノキのなかまの常緑広葉樹。"],
+        ["クスノキ", "葉や材に香りがある常緑広葉樹。"],
+        ["ヤブツバキ", "日本に自生するツバキ。"]
+      ]
+    },
+    {
+      "id": "trees-sclerophyll-forest",
+      "title": "硬葉樹林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [
+        ["オリーブ", "実から油をとる。"],
+        ["コルクガシ", "樹皮からコルクをとる。"],
+        ["ゲッケイジュ", "葉を香辛料（ローリエ）に使う。"]
+      ]
+    },
+    {
+      "id": "trees-summergreen-forest",
+      "title": "夏緑樹林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [
+        ["ブナ", "日本の夏緑樹林でよく優占する。"],
+        ["ミズナラ", "どんぐりをつけるナラのなかま。"],
+        ["カエデ類", "秋に紅葉・黄葉する。"],
+        ["トチノキ", "大きな手のひら形の葉をもつ落葉高木。"]
+      ]
+    },
+    {
+      "id": "trees-coniferous-forest",
+      "title": "針葉樹林の代表的な樹木",
+      "headers": ["樹木", "ひとこと"],
+      "rows": [
+        ["エゾマツ", "北海道に多い。名前にマツがつくがトウヒのなかま。"],
+        ["トドマツ", "北海道に多い。名前にマツがつくがモミのなかま。"],
+        ["トウヒ", "本州中部の亜高山帯に多い。"],
+        ["シラビソ", "本州中部の亜高山帯に多い。モミのなかま。"],
+        ["コメツガ", "本州中部の亜高山帯に多い。ツガのなかま。"]
       ]
     }
   ],
@@ -196,7 +250,7 @@
           "jissen": "graph-biome-01"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-tropical-rainforest"
     },
     {
       "id": "subtropical-rainforest",
@@ -280,7 +334,7 @@
           "problem": "biome-03"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-subtropical-rainforest"
     },
     {
       "id": "rain-green-forest",
@@ -399,7 +453,7 @@
           "problem": "biome-01"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-rain-green-forest"
     },
     {
       "id": "evergreen-broadleaf-forest",
@@ -496,7 +550,7 @@
           "problem": "biome-01"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-evergreen-broadleaf-forest"
     },
     {
       "id": "sclerophyll-forest",
@@ -571,7 +625,7 @@
           "problem": "biome-02"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-sclerophyll-forest"
     },
     {
       "id": "summergreen-forest",
@@ -669,7 +723,7 @@
           "problem": "spring-floor-01"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-summergreen-forest"
     },
     {
       "id": "coniferous-forest",
@@ -790,7 +844,7 @@
           "problem": "biome-02"
         }
       ],
-      "table": "forest-trees"
+      "table": "trees-coniferous-forest"
     },
     {
       "id": "savanna",
