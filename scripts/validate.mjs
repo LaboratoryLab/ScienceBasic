@@ -502,7 +502,7 @@ for (const subj of SUBJECTS.filter((x) => x.jissen)) {
 
 // ---------- 用語集（js/subjects.js の glossary.dir） ----------
 const TOPIC_KEYS = ["id", "unit", "topic", "tables", "terms"];
-const TABLE_KEYS = ["id", "title", "headers", "rows"];
+const TABLE_KEYS = ["id", "title", "facts", "headers", "rows"];
 const TERM_KEYS = ["id", "term", "yomi", "aliases", "brief", "questions", "confusables", "links", "table"];
 const QUESTION_KEYS = ["stem", "choices", "point"];
 const CHOICE_KEYS = ["text", "ok", "about", "example", "why"];
@@ -570,6 +570,12 @@ for (const subj of SUBJECTS.filter((x) => x.glossary)) {
             tableIds.add(tb.id);
           }
           str(file, tb, "title", `${tw}.title`);
+          if (
+            tb.facts !== undefined &&
+            (!Array.isArray(tb.facts) ||
+              !tb.facts.every((r) => Array.isArray(r) && r.length === 2 && r.every((c) => typeof c === "string" && c)))
+          )
+            err(file, `${tw}.facts は [見出し, 文] の組の配列にする`);
           const cols = Array.isArray(tb.headers) ? tb.headers.length : 0;
           if (cols < 2 || !tb.headers.every((h) => typeof h === "string" && h)) err(file, `${tw}.headers は2つ以上の見出しの配列にする`);
           if (!Array.isArray(tb.rows) || !tb.rows.length) err(file, `${tw}.rows が空`);

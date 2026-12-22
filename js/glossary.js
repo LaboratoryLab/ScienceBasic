@@ -75,6 +75,7 @@ export function glossaryResultHtml(q, picked, byId, hrefOf) {
 function tableHtml(tb) {
   return `
     <h2>${inline(tb.title)}</h2>
+    ${tb.facts ? `<dl class="gl-confs">${tb.facts.map(([k, v]) => `<div><dt>${inline(k)}</dt><dd>${inline(v)}</dd></div>`).join("")}</dl>` : ""}
     <div class="table-wrap"><table class="data">
       <thead><tr>${tb.headers.map((h) => `<th>${inline(h)}</th>`).join("")}</tr></thead>
       <tbody>${tb.rows.map((r) => `<tr>${r.map((c, k) => (k === 0 ? `<th>${inline(c)}</th>` : `<td>${inline(c)}</td>`)).join("")}</tr>`).join("")}</tbody>

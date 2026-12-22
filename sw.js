@@ -1,7 +1,7 @@
 // オフラインでも使えるようにするサービスワーカー。
 // ネットワークを優先し（問題を追加・修正したらすぐ反映される）、つながらないときは保存しておいたファイルを返す。
 // ブラウザのHTTPキャッシュに古い js が残っていても使わないよう、毎回サーバーに新しいかを確かめる（no-cache）。
-const CACHE = "seibutsu-kiso-jikken-v78";
+const CACHE = "seibutsu-kiso-jikken-v79";
 
 self.addEventListener("install", () => self.skipWaiting());
 
