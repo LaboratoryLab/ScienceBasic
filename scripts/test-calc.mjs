@@ -3,17 +3,17 @@
 //   答えが正の有限の数 / display が答えと合う（isCorrect で正解になる）/ 10 の指数が 0 以上 /
 //   途中式・解説・問題文がある / 本文に未定義（undefined・NaN）が出ない / 同じ問題ばかりにならない
 // 使い方：node scripts/test-calc.mjs [回数（既定 300）]
-import { KINDS, generate, isCorrect } from "../js/calc-gen.js";
+import { KINDS, generate, isCorrect, makeOne, levelCounts } from "../js/calc-gen.js";
 
 const N = Number(process.argv[2]) || 300;
 const errors = [];
 for (const kind of KINDS) {
-  for (const t of kind.types) {
+  for (const t of [...kind.types, ...(kind.levels || [])]) {
     const prompts = new Set();
     for (let i = 0; i < N; i++) {
       let q;
       try {
-        [q] = generate(kind, [t.id], 1);
+        q = makeOne(kind, t);
       } catch (e) {
         errors.push(`${kind.id}/${t.id}: ${e.message}`);
         break;
@@ -45,4 +45,4 @@ if (errors.length) {
   console.error(`\n${errors.length} 件の問題があります`);
   process.exit(1);
 }
-console.log(`OK（${KINDS.length} 分野・${KINDS.reduce((a, k) => a + k.types.length, 0)} 種類を各 ${N} 回）`);
+console.log(`OK（${KINDS.length} 分野・基礎 ${KINDS.reduce((a, k) => a + k.types.length, 0)} 種類・中高 ${KINDS.reduce((a, k) => a + (k.levels || []).length, 0)} 種類を各 ${N} 回）`);

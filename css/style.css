@@ -1329,3 +1329,24 @@ body.sim-open {
 .calc-score h2 {
   margin-top: 0;
 }
+
+/* 計算問題の難易度（基礎・中難易度・高難易度） */
+.badge.level-badge.lv1 {
+  background: #e8f3ec;
+  color: #2f7d5b;
+}
+
+.badge.level-badge.lv2 {
+  background: #fdf1df;
+  color: #9a5b0f;
+}
+
+.badge.level-badge.lv3 {
+  background: #fbe6e3;
+  color: #b03a2e;
+}
+
+.calc-level-note {
+  margin: 6px 0 0;
+  font-size: 0.85rem;
+}

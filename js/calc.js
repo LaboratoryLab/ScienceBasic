@@ -3,7 +3,7 @@
 // 1問ずつ答え合わせする（用語集と同じ）。学習記録は全問答えたときに、分野ごとに calc:<分野id> で残す（回数と前回の正答）。つくった問題はこのタブを閉じるまで sessionStorage に残す。
 import { inline, blocks, escapeHtml } from "./text.js";
 import { parseNumber } from "./answer.js";
-import { KINDS, findKind, generate, isCorrect, CONSTANTS_NOTE } from "./calc-gen.js";
+import { KINDS, findKind, generate, isCorrect, CONSTANTS_NOTE, LEVEL_NAMES, levelCounts } from "./calc-gen.js";
 import * as record from "./record.js";
 
 const COUNTS = [5, 10, 20];
@@ -90,6 +90,7 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
       <div class="filters calc-count" role="group" aria-label="問題数">
         ${COUNTS.map((n) => `<button class="chip" type="button" data-count="${n}" aria-pressed="${n === state.count}">${n}問</button>`).join("")}
       </div>
+      <p class="lead-note calc-level-note"></p>
       <p class="input-warn calc-warn" role="alert" hidden>問題の種類を1つ以上選んでください。</p>
       <div class="nav-row"><button class="btn grade-btn" type="button" data-action="make">問題をつくる</button></div>
     </section>
@@ -105,9 +106,17 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop }) {
       warn.hidden = state.types.length > 0;
     }),
   );
+  // 問題数ごとの難易度の内訳（基礎 → 中 → 高 の順に出る）
+  const levelNote = app.querySelector(".calc-level-note");
+  const showLevels = () => {
+    const [b, m, h] = levelCounts(state.count);
+    levelNote.textContent = `基礎 ${b}問 → 中難易度 ${m}問 → 高難易度 ${h}問 の順に出ます。中・高難易度は、選んだ種類に近い問題から出します。`;
+  };
+  showLevels();
   app.querySelectorAll(".calc-count .chip").forEach((b) =>
     b.addEventListener("click", () => {
       state.count = Number(b.dataset.count);
+      showLevels();
       app.querySelectorAll(".calc-count .chip").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     }),
   );
@@ -215,7 +224,7 @@ function questionHtml(q, i) {
     : `${field("value", "答えの数値", "数値")}${unit}`;
   return `
     <div class="question number" data-i="${i}">
-      <div><span class="q-label">問${i + 1}</span> <span class="badge calc-type-badge">${inline(q.typeName)}</span>${blocks(q.prompt)}
+      <div><span class="q-label">問${i + 1}</span> <span class="badge level-badge lv${q.level || 1}">${LEVEL_NAMES[q.level || 1]}</span> <span class="badge calc-type-badge">${inline(q.typeName)}</span>${blocks(q.prompt)}
       <p><small>${inline(q.format)}</small></p></div>
       <div class="num-answer">${inputs}</div>
       <div class="hint-row"><button class="btn secondary small" data-action="hint" type="button">ヒント（途中式を1行ずつ見る）</button></div>
