@@ -4,7 +4,7 @@
 //   1. Prettier があれば整形（なければ何もしない。インストールはしない）
 //   2. JS ファイルの構文チェック（node --check）
 //   3. 問題データやシミュレーション一覧を変えたら scripts/validate.mjs で検証
-//   4. 計算問題の生成（js/calc-gen.js）を変えたら scripts/test-calc.mjs で確かめる
+//   4. 計算問題の生成（js/calc-gen.js・js/calc-jissen.js・js/jissen/）を変えたら scripts/test-calc.mjs で確かめる
 // 問題が見つかったら終了コード2で Claude に内容を返す。
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
@@ -50,7 +50,7 @@ if (rel.startsWith("data/") || rel === "js/sims/registry.js" || rel === "js/subj
 }
 
 // 4. 計算問題の生成を変えたら scripts/test-calc.mjs で確かめる
-if (rel === "js/calc-gen.js") {
+if (rel === "js/calc-gen.js" || rel === "js/calc-jissen.js" || rel.startsWith("js/jissen/")) {
   const r = spawnSync(process.execPath, [join(ROOT, "scripts/test-calc.mjs"), "150"], { encoding: "utf8" });
   if (r.status !== 0) problems.push((r.stderr || r.stdout).trim());
 }

@@ -2,8 +2,8 @@
 // 問題は js/calc-gen.js が毎回新しい数値でつくる。読み込みと画面の切り替えは js/app.js。
 // 1問ずつ答え合わせする（用語集と同じ）。学習記録は全問答えたときに、分野ごとに calc:<分野id> で残す（回数と前回の正答）。つくった問題はこのタブを閉じるまで sessionStorage に残す。
 import { inline, blocks, escapeHtml, circled } from "./text.js";
-import { JISSEN, generateJissen } from "./calc-jissen.js";
-import { mountFigure } from "./graph.js";
+import { generateJissen } from "./calc-jissen.js";
+import { mountFigure, mountGraphs } from "./graph.js";
 import { parseNumber } from "./answer.js";
 import { KINDS, findKind, generate, isCorrect, CONSTANTS_NOTE, LEVEL_NAMES, levelCounts } from "./calc-gen.js";
 import * as record from "./record.js";
@@ -192,7 +192,7 @@ export function renderCalcGen(app, id, { subject, link, scrollToTop, addCleanup 
 // 1問分。答えは数値で入れる（sci なら「□ × 10^□」の2つの欄）
 // opts.label は問の番号の表示、opts.badges は難易度・種類のバッジを出すか（実践問題では出さない）
 function questionHtml(q, i, { label = `問${i + 1}`, badges = true } = {}) {
-  if (q.choices) return choiceHtml(q, i, label);
+  if (q.choices || q.graphChoices) return choiceHtml(q, i, label);
   const unit = q.unit ? `<span class="num-unit">${inline(q.unit)}</span>` : "";
   const field = (cls, label, placeholder) =>
     `<input class="num-input ${cls}" type="text" inputmode="decimal" autocomplete="off" aria-label="${label}" placeholder="${placeholder}">`;
@@ -213,6 +213,24 @@ function questionHtml(q, i, { label = `問${i + 1}`, badges = true } = {}) {
 
 // 選んで答える問（実践問題のマーク式）。選んだ時点で答え合わせする（用語集と同じ）
 function choiceHtml(q, i, label) {
+  if (q.graphChoices)
+    return `
+    <div class="question choice-q" data-i="${i}">
+      <div><span class="q-label">${label}</span>${blocks(q.prompt)}</div>
+      <ul class="choices graph-choices">
+        ${q.graphChoices
+          .map(
+            (g, k) => `
+          <li><label>
+            <span class="gc-top"><input type="radio" name="cq-${i}" value="${k + 1}"><span class="num">${circled(k + 1)}</span></span>
+            <span class="cg" data-k="${k}"></span>
+          </label></li>`,
+          )
+          .join("")}
+      </ul>
+      <ol class="steps" hidden>${q.steps.map((s) => `<li>${inline(s)}</li>`).join("")}</ol>
+      <div class="result" hidden></div>
+    </div>`;
   return `
     <div class="question choice-q" data-i="${i}">
       <div><span class="q-label">${label}</span>${blocks(q.prompt)}</div>
@@ -246,7 +264,7 @@ function gradeChoice(box, q, picked) {
   const res = box.querySelector(".result");
   res.hidden = false;
   res.innerHTML = `
-    <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正答：${circled(q.correct)} ${inline(q.choices[q.correct - 1])}</div>
+    <div class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正答：${circled(q.correct)}${q.choices ? ` ${inline(q.choices[q.correct - 1])}` : ""}</div>
     ${blocks(q.explanation)}`;
   return ok;
 }
@@ -272,7 +290,7 @@ function wireQuestions(root, items, onAnswer) {
   root.querySelectorAll(".question").forEach((box) => {
     const key = box.dataset.i;
     const q = items[key];
-    if (q.choices) {
+    if (q.choices || q.graphChoices) {
       box.querySelector(".choices").addEventListener("change", (e) => {
         if (!e.target.matches('input[type="radio"]') || box.dataset.answered) return;
         box.dataset.answered = "1";
@@ -361,6 +379,8 @@ function gradeOne(box, q) {
 // テーマを選び、大問の数（1〜3）を選んでつくる。大問ごとにリード文（表・グラフ）と小問が並び、小問は1問ずつ答え合わせする。
 // 学習記録は calc:jissen で残す。つくった大問はこのタブを閉じるまで sessionStorage に残す
 const JISSEN_KEY = "kyoutsu-kiso:calc:jissen";
+const RECENT_KEY = "kyoutsu-kiso:calc:jissen-recent"; // 最近出した実験（古い順）。端末に残し、次に出すときに避ける
+const RECENT_MAX = 10;
 const SET_COUNTS = [1, 2, 3];
 function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
   let saved = null;
@@ -370,16 +390,30 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
     saved = null;
   }
   const state = {
-    themes: saved && Array.isArray(saved.themes) ? saved.themes.filter((t) => JISSEN.some((x) => x.id === t)) : JISSEN.map((t) => t.id),
     count: saved && SET_COUNTS.includes(saved.count) ? saved.count : 1,
-    sets: saved && Array.isArray(saved.sets) ? saved.sets : null,
+    sets: saved && Array.isArray(saved.sets) && saved.sets.every((x) => x.exp) ? saved.sets : null,
   };
-  if (!state.themes.length) state.themes = JISSEN.map((t) => t.id);
   const save = () => {
     try {
       sessionStorage.setItem(JISSEN_KEY, JSON.stringify(state));
     } catch {
       // 保存できない環境では、ページを離れると問題が消えるだけ
+    }
+  };
+  const loadRecent = () => {
+    try {
+      const r = JSON.parse(localStorage.getItem(RECENT_KEY));
+      return Array.isArray(r) ? r : [];
+    } catch {
+      return [];
+    }
+  };
+  const pushRecent = (ids) => {
+    const r = loadRecent().filter((x) => !ids.includes(x));
+    try {
+      localStorage.setItem(RECENT_KEY, JSON.stringify([...r, ...ids].slice(-RECENT_MAX)));
+    } catch {
+      // 保存できない環境では、続けて同じ実験が出ることがあるだけ
     }
   };
   let teardown = [];
@@ -398,26 +432,17 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
   app.innerHTML = `
     <p class="crumb"><a href="${link("calc")}">← 計算問題の一覧</a></p>
     <h1>実践的な計算問題</h1>
-    <p class="lead-note">共通テスト・模試の形の大問です。実験の場面の文章や表・グラフを読み、いくつかの計算をつないで答えます。数値で答える問は「解答する」、選ぶ問は選んだ時点で答え合わせします。</p>
+    <p class="lead-note">共通テスト・模試の形の大問です。20種類の実験から、場面・数値・問を変えて毎回出します（最近解いた実験はしばらく出ません）。実験の文章や表・グラフを読み、いくつかの計算をつないで答えます。数値で答える問は「解答する」、選ぶ問は選んだ時点で答え合わせします。</p>
     <section class="panel calc-setup">
-      <h2>出したいテーマ</h2>
-      <div class="calc-types">
-        ${JISSEN.map((t) => `<label class="calc-type"><input type="checkbox" value="${escapeHtml(t.id)}"${state.themes.includes(t.id) ? " checked" : ""}> <span>${inline(t.name)}</span></label>`).join("")}
-      </div>
       <h2>大問の数</h2>
       <div class="filters calc-count" role="group" aria-label="大問の数">
         ${SET_COUNTS.map((n) => `<button class="chip" type="button" data-count="${n}" aria-pressed="${n === state.count}">${n}題</button>`).join("")}
       </div>
-      <p class="input-warn calc-warn" role="alert" hidden>テーマを1つ以上選んでください。</p>
       <div class="nav-row"><button class="btn grade-btn" type="button" data-action="make">問題をつくる</button></div>
     </section>
     <div class="calc-area"></div>`;
 
   const area = app.querySelector(".calc-area");
-  const warn = app.querySelector(".calc-warn");
-  const checks = [...app.querySelectorAll(".calc-types input")];
-  const readThemes = () => checks.filter((x) => x.checked).map((x) => x.value);
-  checks.forEach((x) => x.addEventListener("change", () => (warn.hidden = readThemes().length > 0)));
   app.querySelectorAll(".calc-count .chip").forEach((b) =>
     b.addEventListener("click", () => {
       state.count = Number(b.dataset.count);
@@ -425,13 +450,8 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
     }),
   );
   const make = () => {
-    state.themes = readThemes();
-    if (!state.themes.length) {
-      warn.hidden = false;
-      return false;
-    }
-    warn.hidden = true;
-    state.sets = generateJissen(state.themes, state.count);
+    state.sets = generateJissen(state.count, loadRecent());
+    pushRecent(state.sets.map((x) => x.exp));
     save();
     show();
     return true;
@@ -486,6 +506,11 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
         );
       }
     });
+    // グラフを選ぶ問の選択肢（小さいグラフ）
+    area.querySelectorAll(".graph-choices .cg").forEach((el) => {
+      const q = items[el.closest(".question").dataset.i];
+      teardown.push(mountGraphs(el, {}, [q.graphChoices[Number(el.dataset.k)]], [], { mini: true }));
+    });
     const finish = () => {
       const correct = Object.values(results).filter(Boolean).length;
       record.save("calc:jissen", correct, total, results);
@@ -493,7 +518,7 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
       score.hidden = false;
       score.innerHTML = `
         <h2>結果　${correct} / ${total} 問正解</h2>
-        <p>${correct === total ? "全問正解です。" : "間違えた問は、途中式と解説を見てから「やり直す」で同じ問題を解き直せます。"}別の数値・別のテーマの大問に挑戦するときは「新しい問題をつくる」を押してください。</p>
+        <p>${correct === total ? "全問正解です。" : "間違えた問は、途中式と解説を見てから「やり直す」で同じ問題を解き直せます。"}別の実験・別の数値の大問に挑戦するときは「新しい問題をつくる」を押してください。</p>
         <div class="nav-row"><button class="btn grade-btn" type="button" data-action="again">新しい問題をつくる</button></div>`;
       score.querySelector('[data-action="again"]').addEventListener("click", () => {
         if (make()) scrollToTop(area);

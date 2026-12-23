@@ -1377,3 +1377,31 @@ a.btn {
 .jissen-figs {
   margin-top: 8px;
 }
+
+/* 計算問題（実践）: グラフを選ぶ問。選択肢は小さいグラフを2列（狭い画面は1列）に並べる */
+.choices.graph-choices {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.choices.graph-choices label {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+.choices.graph-choices .gc-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.choices.graph-choices .cg {
+  display: block;
+  width: 100%;
+  min-height: 140px;
+}
+@media (max-width: 520px) {
+  .choices.graph-choices {
+    grid-template-columns: 1fr;
+  }
+}
