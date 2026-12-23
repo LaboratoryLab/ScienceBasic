@@ -2640,8 +2640,13 @@ function gasGen() {
         "それより燃料が少なくても多くても、余った気体が残るので体積が大きくなる。係数の比を逆にして酸素と燃料を取りちがえないこと。",
     };
   };
+  // 図1と同じグラフを選ばせると答えが見えてしまうので、燃料を別の気体にかえた場合のグラフを選ばせる
   const qGraph = () => {
-    const ax = { label: `${oAxis ? "酸素" : F.name}の体積（mL）`, min: 0, max: V, step: V / 5 };
+    const F2 = pick(FUELS.filter((f) => f.k !== F.k && f.o !== F.o));
+    const x2 = V / (1 + F2.o);
+    const min2 = burn(F2, V, x2).total;
+    const xName2 = oAxis ? "酸素" : F2.name;
+    const ax = { label: `${xName2}の体積（mL）`, min: 0, max: V, step: V / 5 };
     const ay = { label: "反応後の気体の体積（mL）", min: 0, max: V, step: V / 5 };
     // 折れ線は (0, V)・最小の点・(V, V) を結ぶ。横軸が酸素なら左右を入れかえる
     const vee = (xm, ym) => {
@@ -2652,24 +2657,17 @@ function gasGen() {
       ];
       return oAxis ? pts.map(([x, y]) => [clean(V - x), y]).reverse() : pts;
     };
-    const correct = vee(xst, minR);
-    const wrongs = [
-      vee(V - xst, minR),
-      F.k === "H2" ? vee(xst, xst) : vee(xst, 0),
-      [
-        [0, V],
-        [V, V],
-      ],
-    ];
+    const correct = vee(x2, min2);
+    const wrongs = [vee(V - x2, min2), F2.k === "H2" ? vee(x2, x2) : vee(x2, 0), vee(xst, minR)];
     return {
-      prompt: `${xName}の体積を横軸に、反応後の気体の体積を縦軸にとったグラフとして最も適当なものを選べ。`,
+      prompt: `${F.name}のかわりに${F2.name}を用い、合計の体積が ${V} mL になるように酸素と割合を変えて混ぜて、同じ実験を行った。${xName2}の体積を横軸に、反応後の気体の体積を縦軸にとったグラフとして最も適当なものを選べ。反応は ${F2.eqn} で表される。`,
       ...graphOpts("gv", ax, ay, correct, wrongs),
       steps: [
-        `両はし：${oAxis ? "酸素" : F.name}が 0 mL のときは反応が起こらず、気体は ${V} mL のまま`,
-        `過不足なく反応する点（${xName} ${volF(oAxis ? V - xst : xst)} mL）で最小の ${vol(minR)} mL${F.k === "H2" ? "（水は液体なので 0）" : "（CO_{2} が残る）"}`,
+        `両はし：${oAxis ? "酸素" : F2.name}が 0 mL のときは反応が起こらず、気体は ${V} mL のまま`,
+        `${F2.f} : O_{2} ＝ 1 : ${F2.oT} で過不足なく反応する点（${xName2} ${volF(oAxis ? V - x2 : x2)} mL）で最小の ${vol(min2)} mL${F2.k === "H2" ? "（水は液体なので 0）" : "（CO_{2} が残る）"}`,
         "その両側では余った気体が残り、直線的に増える",
       ],
-      explanation: `${F.k === "H2" ? "生じた水を気体として数えると、最小値が 0 にならないグラフを選んでしまう。" : "生じた CO_{2} は気体として残るので、最小値は 0 にならない。"}係数の比を逆にすると、最小になる位置がずれる。`,
+      explanation: `係数の比がかわるので、最小になる位置と最小値は図1とちがう。${F2.k === "H2" ? "生じた水を気体として数えると、最小値が 0 にならないグラフを選んでしまう。" : "生じた CO_{2} は気体として残るので、最小値は 0 にならない。"}係数の比を逆にすると、最小になる位置がずれる。`,
     };
   };
   const qComp = () => {
@@ -2811,34 +2809,43 @@ function gasFixed() {
     ],
     explanation: "必要な酸素の量は、係数の比から決まる。比を逆にすると、まちがった値になる。",
   });
+  // 図1と同じグラフを選ばせると答えが見えてしまうので、燃料を別の気体にかえた場合のグラフを選ばせる
   const qGraph = () => {
-    const ax = { label: "混ぜた酸素の体積（mL）", ...axis(ys[5], 1.1) };
+    const F2 = pick(FUELS.filter((f) => f.k !== F.k));
+    const yst2 = F2.o * a;
+    const ax = { label: "混ぜた酸素の体積（mL）", ...axis(Math.max(ys[5], yst2 * 1.4), 1.1) };
     const X = ax.max;
     const shape = (o, c) => {
       const G = { o, c };
       const ps = [0, o * a, X].filter((y) => y <= X);
       return ps.map((y) => [clean(y), clean(burnAY(G, a, y).total)]);
     };
-    const correct = shape(F.o, F.c);
-    const wrongs = [
-      shape(1 / F.o, F.c),
-      F.k === "CO" ? shape(F.o, 0) : shape(F.o, F.c + WATER_H[F.k]),
-      [
-        [0, a],
-        [X, a],
-      ],
+    const correct = shape(F2.o, F2.c);
+    const orig = shape(F.o, F.c);
+    const flat = [
+      [0, a],
+      [X, a],
     ];
+    const same = (p, q) => JSON.stringify(p) === JSON.stringify(q);
+    const wrongs = [
+      shape(1 / F2.o, F2.c),
+      F2.k === "CO" ? shape(F2.o, 0) : shape(F2.o, F2.c + WATER_H[F2.k]),
+      same(orig, correct) ? flat : orig,
+    ];
+    need(
+      wrongs.every((w) => !same(w, correct)) && !same(wrongs[0], wrongs[1]) && !same(wrongs[0], wrongs[2]) && !same(wrongs[1], wrongs[2]),
+    );
     const top = Math.max(...[correct, ...wrongs].flatMap((p) => p.map((q) => q[1])));
     const ay = { label: "反応後の気体の体積（mL）", ...axis(top, 1.05) };
     return {
-      prompt: `${F.name} ${a} mL に混ぜた酸素の体積を横軸に、反応後の気体の体積を縦軸にとったグラフとして最も適当なものを選べ。`,
+      prompt: `${F.name}のかわりに${F2.name} ${a} mL を用い、混ぜる酸素の体積を変えて同じ実験を行った。混ぜた酸素の体積を横軸に、反応後の気体の体積を縦軸にとったグラフとして最も適当なものを選べ。反応は ${F2.eqn} で表される。`,
       ...graphOpts("gf", ax, ay, correct, wrongs),
       steps: [
-        `酸素が ${vol(yst)} mL より少ない間は酸素がすべて反応し、${F.name}が余る${F.k === "H2" ? "：酸素 1 mL で水素が 2 mL 減るので、気体は減っていく" : F.c === 1 && F.o === 0.5 ? "：酸素 1 mL ごとに CO が 2 mL 減り CO_{2} が 2 mL できるので、全体は変わらない" : F.k === "CH4" ? "：酸素 2 mL ごとに CH_{4} 1 mL が CO_{2} 1 mL に変わるだけなので、全体は変わらない" : "：酸素 5 mL ごとに C_{3}H_{8} 1 mL が CO_{2} 3 mL になるので、全体は増えていく"}`,
-        `酸素が ${vol(yst)} mL をこえると、加えた酸素がそのまま残るので傾き 1 で増える`,
+        `酸素が ${vol(yst2)} mL より少ない間は酸素がすべて反応し、${F2.name}が余る${F2.k === "H2" ? "：酸素 1 mL で水素が 2 mL 減るので、気体は減っていく" : F2.c === 1 && F2.o === 0.5 ? "：酸素 1 mL ごとに CO が 2 mL 減り CO_{2} が 2 mL できるので、全体は変わらない" : F2.k === "CH4" ? "：酸素 2 mL ごとに CH_{4} 1 mL が CO_{2} 1 mL に変わるだけなので、全体は変わらない" : "：酸素 5 mL ごとに C_{3}H_{8} 1 mL が CO_{2} 3 mL になるので、全体は増えていく"}`,
+        `酸素が ${vol(yst2)} mL をこえると、加えた酸素がそのまま残るので傾き 1 で増える`,
       ],
       explanation:
-        "折れ曲がる位置は係数の比、それまでの傾きは「反応で気体が何体積増えるか減るか」で決まる。生じた水を気体として数えないこと。",
+        "図1とは係数の比がちがう。折れ曲がる位置は係数の比、それまでの傾きは「反応で気体が何体積増えるか減るか」で決まる。生じた水を気体として数えないこと。",
     };
   };
   const qComp = () => {
