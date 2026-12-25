@@ -432,7 +432,7 @@ function renderCalcJissen(app, { link, scrollToTop, addCleanup }) {
   app.innerHTML = `
     <p class="crumb"><a href="${link("calc")}">← 計算問題の一覧</a></p>
     <h1>実践的な計算問題</h1>
-    <p class="lead-note">共通テスト・模試の形の大問です。20種類の実験から、場面・数値・問を変えて毎回出します（最近解いた実験はしばらく出ません）。実験の文章や表・グラフを読み、いくつかの計算をつないで答えます。数値で答える問は「解答する」、選ぶ問は選んだ時点で答え合わせします。</p>
+    <p class="lead-note">共通テスト・模試の形の大問です。30種類をこえる実験から、場面・数値・問を変えて毎回出します（最近解いた実験はしばらく出ません）。実験の文章や表・グラフを読み、いくつかの計算をつないで答えます。数値で答える問は「解答する」、選ぶ問は選んだ時点で答え合わせします。</p>
     <section class="panel calc-setup">
       <h2>大問の数</h2>
       <div class="filters calc-count" role="group" aria-label="大問の数">

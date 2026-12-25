@@ -98,6 +98,43 @@ function stepFor(brk, cands, lo = 2.2, hi = 4.75, n = 6) {
   return pick(ok);
 }
 
+// ---------- 新しい形の小問（正誤の組合せ・係数の組合せ）の部品 ----------
+const KANA = ["ア", "イ", "ウ"];
+// 正誤の組合せを選ぶ小問。topics：{ t: 正しい文, f: 誤った文, why: 根拠 } の候補から3つ選び、それぞれ正か誤の文を出す
+function seigoQ(intro, topics, explanation) {
+  need(topics.length >= 3);
+  const ts = shuffle(topics).slice(0, 3);
+  const truth = ts.map(() => Math.random() < 0.5);
+  const lines = ts.map((tp, i) => `${KANA[i]}　${truth[i] ? tp.t : tp.f}`);
+  const label = (bits) => bits.map((b) => (b ? "正" : "誤")).join("・");
+  const all = [];
+  for (let k = 0; k < 8; k++) all.push([!(k & 4), !(k & 2), !(k & 1)]);
+  const ok = label(truth);
+  const others = shuffle(all.map(label).filter((s) => s !== ok)).slice(0, 5);
+  const choices = all.map(label).filter((s) => s === ok || others.includes(s)); // 正・正・正 → 誤・誤・誤 の順
+  return {
+    prompt: `${intro}次の記述ア〜ウの正誤の組合せとして最も適当なものを選べ。\n${lines.join("\n")}`,
+    choices,
+    correct: choices.indexOf(ok) + 1,
+    steps: ts.map((tp, i) => `${KANA[i]}：${truth[i] ? "正" : "誤"}。${tp.why}`),
+    explanation,
+  };
+}
+// 係数の組合せを選ぶ小問。letters：係数の記号、ok：正しい係数、wrongs：誤りの係数の組
+function coefChoices(letters, ok, wrongs) {
+  const fmt = (c) => `(${letters.join(", ")}) ＝ (${c.join(", ")})`;
+  const seen = new Set([fmt(ok)]);
+  const ws = [];
+  for (const w of wrongs) {
+    const s = fmt(w);
+    if (w.length !== ok.length || w.some((v) => !(v > 0) || !Number.isInteger(v)) || seen.has(s)) continue;
+    seen.add(s);
+    ws.push(s);
+  }
+  need(ws.length >= 3);
+  return textChoices(fmt(ok), ws);
+}
+
 // =====================================================================
 // 1. 金属と塩酸
 // =====================================================================
@@ -153,15 +190,81 @@ function h2TestQ() {
   };
 }
 
+// 金属と塩酸：還元された原子と酸化数（m が null のときは金属の種類をふせる）
+function metalOxNumQ(m) {
+  return () => {
+    const v = m ? (m.k === "Al" ? 3 : 2) : 0;
+    const M = m ? m.k : "金属原子";
+    const up = m ? `${M}：0 → ＋${v}` : `${M}：0 → 正の値`;
+    const down = m ? `${M}：＋${v} → 0` : `${M}：正の値 → 0`;
+    return {
+      prompt: "この反応で還元された原子と、その酸化数の変化の組合せとして最も適当なものを選べ。",
+      ...textChoices("H：＋1 → 0", ["H：0 → ＋1", "Cl：−1 → 0", up, down, "Cl：0 → −1"]),
+      steps: [
+        "酸化数が減少した原子が、還元された原子",
+        "HCl の H は ＋1、H_{2} の H は 0 → 減少（還元された）。Cl は HCl でも生じた塩化物でも −1 のまま",
+        `${m ? m.name : "金属"}は単体の 0 から陽イオン（${m ? `＋${v}` : "正の値"}）になる → 増加（酸化された）`,
+      ],
+      explanation:
+        "金属と塩酸の反応は酸化還元反応。金属は電子を失って酸化され、H^{+} が電子を受け取って H_{2} になる（還元される）。Cl^{-} は反応の前後で変化しない。",
+    };
+  };
+}
+// アルミニウムと希硫酸の反応式の係数
+function alSulfuricCoefQ() {
+  return {
+    prompt:
+      "アルミニウムは希硫酸とも反応して水素を発生する。この反応の化学反応式を次のように表すとき、係数 a〜d の組合せとして最も適当なものを選べ。ただし、係数は最も簡単な整数の比とし、1 の場合も省略しないものとする。\naAl ＋ bH_{2}SO_{4} → cAl_{2}(SO_{4})_{3} ＋ dH_{2}",
+    ...coefChoices(
+      ["a", "b", "c", "d"],
+      [2, 3, 1, 3],
+      [
+        [1, 3, 1, 3],
+        [2, 3, 2, 3],
+        [2, 6, 1, 3],
+        [2, 3, 1, 6],
+        [1, 1, 1, 1],
+      ],
+    ),
+    steps: [
+      "原子の数が多い Al_{2}(SO_{4})_{3} の係数を 1 とおく（c ＝ 1）",
+      "Al は 2 個 → a ＝ 2、SO_{4} は 3 個 → b ＝ 3",
+      "H_{2}SO_{4} 3 個の H は 6 個 → H_{2} は 3 個（d ＝ 3）。(a, b, c, d) ＝ (2, 3, 1, 3)",
+    ],
+    explanation:
+      "Al は Al^{3+}、硫酸イオンは SO_{4}^{2-} なので、硫酸アルミニウムは Al_{2}(SO_{4})_{3}。原子の数が多い化合物の係数を 1 として、各原子の数を左右でそろえる。",
+  };
+}
+// 実験Ⅱ：同じ塩酸を水酸化ナトリウム水溶液で中和滴定する（実験Ⅰで求めた塩酸の濃度を使う）
+function hclNaohQ(c, cStep) {
+  return () => {
+    const opts = [];
+    for (const v of [5, 10])
+      for (const n of [0.1, 0.15, 0.2, 0.25, 0.4, 0.5]) if (c * v >= 5 * n && c * v <= 25 * n && is2dp((c * v) / n)) opts.push([v, n]);
+    need(opts.length > 0);
+    const [Vt, cn] = pick(opts);
+    const x = (c * Vt) / cn;
+    const a = answer(cn, { unit: "mol/L" });
+    const VtS = Vt === 5 ? "5.00" : "10.0";
+    return {
+      prompt: `上の実験（実験Ⅰ）に続けて、実験Ⅱとして、同じ塩酸 ${VtS} mL をホールピペットでコニカルビーカーにとり、濃度のわからない水酸化ナトリウム水溶液で中和滴定したところ、中和までに ${d2(x)} mL を要した。この水酸化ナトリウム水溶液のモル濃度は何 mol/L か。`,
+      ...a,
+      steps: [cStep, `HCl も NaOH も1価：${giv(c)} mol/L × ${VtS} mL ＝ c × ${d2(x)} mL`, `c ＝ ${eq(cn, a)} mol/L`],
+      explanation:
+        "実験Ⅰ（金属との反応）で塩酸の濃度を決め、それを実験Ⅱ（中和滴定）に使う。HCl が H_{2} の2倍の物質量であることを忘れると、塩酸の濃度が半分になり、答えも半分になる。",
+    };
+  };
+}
+
 function metalHclGen() {
-  const v = pick(["massX", "massX", "hclX", "compare"]);
-  if (v === "massX") return metalMassX();
+  const v = pick(["massX", "massX", "hclX", "compare", "talk"]);
+  if (v === "massX" || v === "talk") return metalMassX(v === "talk");
   if (v === "hclX") return metalHclX();
   return metalCompare();
 }
 
 // 塩酸の量を一定にして、金属の質量を変える
-function metalMassX() {
+function metalMassX(talk = false) {
   const m = pick(METALS);
   const c = pick([0.5, 0.8, 1, 1.2, 1.5, 2]);
   const V = pick([20, 25, 40, 50]);
@@ -300,7 +403,15 @@ function metalMassX() {
     };
   };
 
-  const lead = `濃度のわからない塩酸を ${Vs} mL ずつ6つの容器に入れ、それぞれに質量の異なる${m.name}の粉末を加えた。反応が終わったあと、発生した水素の体積を${STD}に換算して求めた。結果を表と図1に示す。反応は ${m.eqn} で表される。
+  const cStep = `実験Ⅰから塩酸の濃度を求める：水素の最大量 ${f3(Vmax)} mL ＝ ${giv(nH2)} mol → HCl ＝ ${giv(nHCl)} mol → ÷ ${giv(V / 1000)} L ＝ ${giv(c)} mol/L`;
+  // 会話文の場面：必要な数値（塩酸の体積・反応式）は先生と生徒の会話の中にある
+  const intro = talk
+    ? `先生：「濃度のわからない塩酸を ${Vs} mL ずつ6つの容器に入れて、${m.name}の粉末を質量を変えて加えてみよう。」
+生徒：「発生した水素の体積は、${STD}の値に直して記録すればいいですか。」
+先生：「そうだね。反応は ${m.eqn} で表されるよ。」
+生徒：「結果を表と図1にまとめました。${m.name}を多くしていくと、途中から水素が増えなくなりました。」`
+    : `濃度のわからない塩酸を ${Vs} mL ずつ6つの容器に入れ、それぞれに質量の異なる${m.name}の粉末を加えた。反応が終わったあと、発生した水素の体積を${STD}に換算して求めた。結果を表と図1に示す。反応は ${m.eqn} で表される。`;
+  const lead = `${intro}
 
 ${table([
   ["加えた" + m.name + "（g）", ...xs.map(d2)],
@@ -314,7 +425,10 @@ ${table([
         { name: "水素", points: xs.map((x, i) => [x, ys[i]]), legend: false, marker: "circle" },
       ]),
     ],
-    questions: pickQuestions([qBrk, qConc, qLeft, qGraph, qMetal2, qPurity, copperQ], 3),
+    questions: pickQuestions(
+      [qBrk, qConc, qLeft, qGraph, qMetal2, qPurity, hclNaohQ(c, cStep), metalOxNumQ(m), alSulfuricCoefQ, copperQ],
+      3,
+    ),
   };
 }
 
@@ -419,6 +533,7 @@ function metalHclX() {
       explanation: `同じ質量でも、金属の原子量と係数の比によって出る水素の量は違う。${m2.r !== 1 ? "アルミニウムは 2 mol から H_{2} が 3 mol 出る。" : ""}`,
     };
   };
+  const cStep = `実験Ⅰから塩酸の濃度を求める：比例している範囲の点を使う。塩酸 ${xs[0]} mL で水素 ${f3(ys[0])} mL ＝ ${giv(ys[0] / 22400)} mol → HCl ＝ ${giv((2 * ys[0]) / 22400)} mol → ÷ ${giv(xs[0] / 1000)} L ＝ ${giv(c)} mol/L`;
   const lead = `${m.name}の粉末 ${ws} g を入れた容器を6つ用意し、濃度のわからない塩酸をそれぞれ異なる体積だけ加えた。反応が終わったあと、発生した水素の体積を${STD}に換算して求めた。結果を表と図1に示す。反応は ${m.eqn} で表される。
 
 ${table([
@@ -433,7 +548,7 @@ ${table([
         { name: "水素", points: xs.map((x, i) => [x, ys[i]]), legend: false, marker: "circle" },
       ]),
     ],
-    questions: pickQuestions([qConc, qVbrk, qLeft, qGraph, qMetal2, h2TestQ], 3),
+    questions: pickQuestions([qConc, qVbrk, qLeft, qGraph, qMetal2, hclNaohQ(c, cStep), metalOxNumQ(m), alSulfuricCoefQ, h2TestQ], 3),
   };
 }
 
@@ -547,6 +662,7 @@ function metalCompare() {
       explanation: "塩酸の体積を半分にすると、HCl の物質量が半分になる。濃度が同じでも、量が減れば出せる水素の最大量は減る。",
     };
   };
+  const cStep = `実験Ⅰから塩酸の濃度を求める：水素の頭打ちの値 ${f3(Vmax)} mL ＝ ${giv(nH2)} mol → HCl ＝ ${giv(nHCl)} mol → ÷ ${giv(V / 1000)} L ＝ ${giv(c)} mol/L`;
   const lead = `濃度のわからない塩酸を ${Vs} mL ずつ容器に入れ、金属 A または金属 B の粉末を質量を変えて加えた。反応が終わったあと、発生した水素の体積を${STD}に換算して求めた。結果を表と図1に示す。A・B は、マグネシウム、アルミニウム、鉄、亜鉛のいずれかである。どの金属も塩酸と反応して水素を発生し、マグネシウムは Mg^{2+}、アルミニウムは Al^{3+}、鉄は Fe^{2+}、亜鉛は Zn^{2+} になる。
 
 ${table([
@@ -563,7 +679,7 @@ ${table([
         { name: "金属B", points: xs.map((x, i) => [x, yB[i]]), marker: "square" },
       ]),
     ],
-    questions: pickQuestions([qIdent, qConc, qBrkB, qMix, qGraph], 3),
+    questions: pickQuestions([qIdent, qConc, qBrkB, qMix, qGraph, hclNaohQ(c, cStep), metalOxNumQ(null), alSulfuricCoefQ], 3),
   };
 }
 
@@ -752,6 +868,69 @@ function massLossWhyQ() {
   };
 }
 
+// 炭酸塩と塩酸：正誤の組合せ（salt は生じる塩の名前）
+function carbSeigoQ(salt) {
+  return () =>
+    seigoQ(
+      "この実験について、",
+      [
+        {
+          t: "発生した気体を石灰水に通すと、白くにごる。",
+          f: "発生した気体に火のついたマッチを近づけると、音を立てて燃える。",
+          why: "発生した気体は二酸化炭素で、石灰水を白くにごらせる。音を立てて燃えるのは水素",
+        },
+        {
+          t: "塩酸がすべて反応したあとに加えた炭酸塩は、反応せずに残る。",
+          f: "塩酸がすべて反応したあとに加えた炭酸塩も、水と反応して二酸化炭素を発生し続ける。",
+          why: "炭酸塩と反応するのは塩酸（H^{+}）。塩酸がなくなると、加えた炭酸塩は反応しない",
+        },
+        {
+          t: "発生した気体は空気より重いので、下方置換で集めることができる。",
+          f: "発生した気体は空気より軽いので、上方置換で集める。",
+          why: "CO_{2} の分子量は 44 で、空気（平均の分子量 約 29）より重い",
+        },
+        {
+          t: `反応で生じた${salt}は、水溶液中に溶けている。`,
+          f: `反応で生じた${salt}は、水に溶けにくいので沈殿する。`,
+          why: `${salt}は水によく溶ける`,
+        },
+        {
+          t: "発生した気体が水に溶けると、その水溶液は弱い酸性を示す。",
+          f: "発生した気体が水に溶けると、その水溶液は強い塩基性を示す。",
+          why: "CO_{2} は水に溶けると炭酸（弱酸）を生じる",
+        },
+      ],
+      "発生する気体の性質と、どちらの物質がなくなると反応が止まるかを、反応式と結びつけて確かめる。",
+    );
+}
+const CARB_SALT = { CaCO3: "塩化カルシウム", NaHCO3: "塩化ナトリウム", MgCO3: "塩化マグネシウム" };
+const carbSalt = (X) => CARB_SALT[Object.keys(CARB).find((k) => CARB[k] === X)];
+// 実験Ⅱ：同じ塩酸に金属を加えて水素を出す（実験Ⅰで求めた塩酸の濃度を使う）
+function carbMetalQ(t) {
+  const { X, c, V, nHCl, nCO2, CO2max } = t;
+  return () => {
+    const mt = pick([
+      { name: "亜鉛", eqn: "Zn ＋ 2HCl → ZnCl_{2} ＋ H_{2}" },
+      { name: "マグネシウム", eqn: "Mg ＋ 2HCl → MgCl_{2} ＋ H_{2}" },
+    ]);
+    const V2 = pick([10, 20, 25, 50].filter((v) => v !== V));
+    const nH = (c * V2) / 2000;
+    const H = nH * VM * 1000;
+    const a = answer(H, { unit: "mL" });
+    return {
+      prompt: `上の実験（実験Ⅰ）に続けて、実験Ⅱとして、同じ塩酸 ${V2} mL に${mt.name}の粉末を十分な量加えて反応させた。発生する水素は${STD}で何 mL か。反応は ${mt.eqn} で表される。`,
+      ...a,
+      steps: [
+        `実験Ⅰから塩酸の濃度を求める：CO_{2} の最大量 ${d2(CO2max)} g ＝ ${giv(nCO2)} mol → ${X.ratio} より HCl ＝ ${giv(nHCl)} mol → ÷ ${giv(V / 1000)} L ＝ ${giv(c)} mol/L`,
+        `実験Ⅱの HCl ＝ ${giv(c)} × ${giv(V2 / 1000)} ＝ ${giv((c * V2) / 1000)} mol（${mt.name}は十分にあるので、HCl がすべて反応する）`,
+        `H_{2} ＝ HCl ÷ 2 ＝ ${giv(nH)} mol → × 22400 ＝ ${eq(H, a)} mL`,
+      ],
+      explanation:
+        "2つの実験を塩酸の濃度でつなぐ。実験Ⅰでは CO_{2}、実験Ⅱでは H_{2} が出るので、それぞれの反応式で HCl と気体の係数の比を確かめる。",
+    };
+  };
+}
+
 function carbSetup(X) {
   const c = pick([0.5, 1, 1.5, 2, 3]);
   const V = pick([20, 25, 30, 40, 50, 60, 80, 100]);
@@ -831,8 +1010,18 @@ ${table([
 
 反応は ${X.eqn} で表され、発生した CO_{2} はすべて空気中に出ていったものとする。`;
   const pool = cum
-    ? [qPoint, qWhen, carbConcQ(t), carbBrkQ(t), carbGraphQ(t), carbLeftQ(t), carbPurityQ(X)]
-    : [qPoint, carbConcQ(t), carbBrkQ(t), carbGraphQ(t), carbLeftQ(t), carbPurityQ(X), massLossWhyQ];
+    ? [qPoint, qWhen, carbConcQ(t), carbBrkQ(t), carbGraphQ(t), carbLeftQ(t), carbPurityQ(X), carbMetalQ(t), carbSeigoQ(carbSalt(X))]
+    : [
+        qPoint,
+        carbConcQ(t),
+        carbBrkQ(t),
+        carbGraphQ(t),
+        carbLeftQ(t),
+        carbPurityQ(X),
+        massLossWhyQ,
+        carbMetalQ(t),
+        carbSeigoQ(carbSalt(X)),
+      ];
   return { title: `${X.name}と塩酸の反応による質量の変化`, lead, graphs: [], questions: pickQuestions(pool, 3) };
 }
 
@@ -916,7 +1105,19 @@ ${table([
         { name: "NaHCO3", points: xs.map((x, i) => [x, yN[i]]), marker: "square" },
       ]),
     ],
-    questions: pickQuestions([carbConcQ(pick([tX, tN])), qWhy, carbBrkQ(pick([tX, tN])), qGraph, carbLeftQ(tN), carbPurityQ(N)], 3),
+    questions: pickQuestions(
+      [
+        carbConcQ(pick([tX, tN])),
+        qWhy,
+        carbBrkQ(pick([tX, tN])),
+        qGraph,
+        carbLeftQ(tN),
+        carbPurityQ(N),
+        carbMetalQ(pick([tX, tN])),
+        carbSeigoQ("塩化物"),
+      ],
+      3,
+    ),
   };
 }
 
@@ -1052,6 +1253,63 @@ function residueGraphQ(xMax) {
   };
 }
 
+// 熱分解と酸化数（どの原子も変化しない）
+function nahco3OxQ() {
+  return {
+    prompt: "この熱分解の前後で、酸化数が変化する原子として最も適当なものを選べ。",
+    ...textChoices("酸化数が変化する原子はない", ["C（＋4 → ＋2）", "Na（＋1 → 0）", "O（−2 → 0）", "H（＋1 → 0）", "C（＋2 → ＋4）"]),
+    steps: [
+      "NaHCO_{3}：Na ＋1、H ＋1、O −2 → C ＝ 0 − (1 ＋ 1 − 6) ＝ ＋4",
+      "Na_{2}CO_{3} と CO_{2} の C も ＋4、H_{2}O の H は ＋1、O はどれも −2",
+      "どの原子も酸化数が変わらない → 酸化還元反応ではない",
+    ],
+    explanation: "分解反応だからといって酸化還元反応とは限らない。この熱分解では電子のやりとりがなく、酸化数の変わる原子がない。",
+  };
+}
+function nahco3SeigoQ() {
+  return seigoQ(
+    "この熱分解について、",
+    [
+      {
+        t: "発生した気体を石灰水に通すと、白くにごる。",
+        f: "発生した気体の中に火のついた線香を入れると、炎を上げて激しく燃える。",
+        why: "発生する気体は二酸化炭素。線香を激しく燃やすのは酸素",
+      },
+      {
+        t: "質量が変化しなくなったあとも加熱を続けたが、残った固体の質量はほとんど変わらなかった。",
+        f: "質量が変化しなくなったあとも加熱を続けると、炭酸ナトリウムが分解して、質量はさらに大きく減少する。",
+        why: "残った Na_{2}CO_{3} は、ガスバーナーで加熱する程度では分解しない",
+      },
+      {
+        t: "この反応は、1種類の物質から2種類以上の物質ができる分解反応である。",
+        f: "この反応では、反応の前後で原子の種類が変わる。",
+        why: "化学反応では原子の組み合わせが変わるだけで、原子の種類と数は変わらない。NaHCO_{3} から3種類の物質ができる分解反応",
+      },
+      {
+        t: "反応の前後で、試験管の中のナトリウム原子の数は変わらない。",
+        f: "加熱によって、ナトリウムの一部が気体となって試験管から出ていく。",
+        why: "出ていくのは CO_{2} と H_{2}O だけ。Na はすべて Na_{2}CO_{3} として残る",
+      },
+    ],
+    "出ていく物質（CO_{2} と H_{2}O）と残る物質（Na_{2}CO_{3}）を、反応式から区別しておく。",
+  );
+}
+// 実験Ⅱ：加熱後の固体を塩酸と反応させる（残った固体中の炭素がすべて CO2 になる）
+function nahco3AcidQ(which, nNa, nH, pre) {
+  return () => {
+    const n = nNa + nH;
+    const H = n * VM * 1000;
+    const a = answer(H, { unit: "mL" });
+    return {
+      prompt: `上の実験に続けて、実験Ⅱとして、${which}をすべて十分な量の塩酸と反応させた。発生する二酸化炭素は${STD}で何 mL か。反応は Na_{2}CO_{3} ＋ 2HCl → 2NaCl ＋ H_{2}O ＋ CO_{2}${nH > 0 ? "、NaHCO_{3} ＋ HCl → NaCl ＋ H_{2}O ＋ CO_{2}" : ""} で表される。`,
+      ...a,
+      steps: [...pre, `CO_{2} の合計 ＝ ${giv(n)} mol → × 22400 ＝ ${eq(H, a)} mL`],
+      explanation:
+        "Na_{2}CO_{3} 1 mol から CO_{2} は 1 mol（HCl は 2 mol 使う）。HCl の物質量と取りちがえると2倍の値になる。加熱後の固体に含まれる炭素が、すべて CO_{2} になると考えてもよい。",
+    };
+  };
+}
+
 function nahco3Gen() {
   const v = pick(["multi", "time", "mixNa2CO3", "mixNaCl", "partial"]);
   if (v === "multi") {
@@ -1108,6 +1366,12 @@ ${table([
           residueGraphQ(xs[4]),
           qNeed,
           pick([lossCompQ, tubeQ]),
+          nahco3OxQ,
+          nahco3SeigoQ,
+          nahco3AcidQ(`加熱前の質量が ${d2(xs[4])} g の試料を十分に加熱したあとに残った固体`, ys[4] / 106, 0, [
+            `表より、残った固体 ${d2(ys[4])} g はすべて Na_{2}CO_{3}`,
+            `Na_{2}CO_{3} ＝ ${d2(ys[4])} ÷ 106 ＝ ${giv(ys[4] / 106)} mol → Na_{2}CO_{3} : CO_{2} ＝ 1 : 1`,
+          ]),
         ],
         3,
       ),
@@ -1200,7 +1464,24 @@ ${table([
           axisRange(ms[6], w),
         ),
       ],
-      questions: pickQuestions([qRemain, qPct, co2VolQ(w, `加熱を終えるまでに、`), qGraph, pick([lossCompQ, tubeQ])], 3),
+      questions: pickQuestions(
+        [
+          qRemain,
+          qPct,
+          // 加熱で出た CO2 と、残った固体から出る CO2 は同じ値になるので、どちらか一方だけを出す
+          Math.random() < 0.5
+            ? co2VolQ(w, `加熱を終えるまでに、`)
+            : nahco3AcidQ("加熱を終えたあとに試験管に残った固体", ms[6] / 106, 0, [
+                `質量が一定になった ${d2(ms[6])} g の固体は、すべて Na_{2}CO_{3}`,
+                `Na_{2}CO_{3} ＝ ${d2(ms[6])} ÷ 106 ＝ ${giv(ms[6] / 106)} mol → Na_{2}CO_{3} : CO_{2} ＝ 1 : 1`,
+              ]),
+          qGraph,
+          pick([lossCompQ, tubeQ]),
+          nahco3OxQ,
+          nahco3SeigoQ,
+        ],
+        3,
+      ),
     };
   }
   if (v === "partial") {
@@ -1255,6 +1536,13 @@ ${table([
           qNa2,
           co2VolQ(dec, "この加熱で", [`減った質量 ${d2(loss)} g から、分解した NaHCO_{3} ＝ ${d2(loss)} × 168/62 ＝ ${giv(dec)} g`]),
           pick([lossCompQ, tubeQ]),
+          nahco3OxQ,
+          nahco3SeigoQ,
+          nahco3AcidQ(`加熱後の固体 ${d2(r)} g`, dec / 168, (w - dec) / 84, [
+            `減った質量 ${d2(loss)} g から、分解した NaHCO_{3} ＝ ${d2(loss)} × 168/62 ＝ ${giv(dec)} g`,
+            `固体中の Na_{2}CO_{3} ＝ ${giv(dec)} ÷ 168 ＝ ${giv(dec / 168)} mol、未分解の NaHCO_{3} ＝ (${d2(w)} − ${giv(dec)}) ÷ 84 ＝ ${giv((w - dec) / 84)} mol`,
+            `CO_{2}：Na_{2}CO_{3} から ${giv(dec / 168)} mol、NaHCO_{3} から ${giv((w - dec) / 84)} mol（どちらも 1 : 1）`,
+          ]),
         ],
         3,
       ),
@@ -1338,8 +1626,24 @@ ${table([
         qMass,
         qPct,
         qAfter,
-        co2VolQ(aCalc, "この混合物の加熱で", [`減った質量 ${d2(loss)} g から、NaHCO_{3} ＝ ${d2(loss)} × 168/62 ＝ ${giv(aCalc)} g`]),
+        // NaCl との混合物では、加熱で出た CO2 と残った固体から出る CO2 が同じ値になるので、どちらか一方だけを出す
+        v === "mixNaCl" && Math.random() < 0.5
+          ? nahco3AcidQ("加熱後に残った固体", aCalc / 168, 0, [
+              `減った質量から NaHCO_{3} ＝ ${d2(loss)} × 168/62 ＝ ${giv(aCalc)} g → 生じた Na_{2}CO_{3} ＝ ${giv(aCalc)} ÷ 168 ＝ ${giv(aCalc / 168)} mol`,
+              `NaCl は塩酸と反応しない → CO_{2} は Na_{2}CO_{3} と同じ ${giv(aCalc / 168)} mol`,
+            ])
+          : co2VolQ(aCalc, "この混合物の加熱で", [`減った質量 ${d2(loss)} g から、NaHCO_{3} ＝ ${d2(loss)} × 168/62 ＝ ${giv(aCalc)} g`]),
         pick([lossCompQ, tubeQ]),
+        nahco3OxQ,
+        nahco3SeigoQ,
+        ...(v === "mixNa2CO3"
+          ? [
+              nahco3AcidQ("加熱後に残った固体", r / 106, 0, [
+                "加熱後の固体はすべて Na_{2}CO_{3}（もとからあった分と、NaHCO_{3} から生じた分）",
+                `Na_{2}CO_{3} ＝ ${d2(r)} ÷ 106 ＝ ${giv(r / 106)} mol → Na_{2}CO_{3} : CO_{2} ＝ 1 : 1`,
+              ]),
+            ]
+          : []),
       ],
       3,
     ),
@@ -1462,6 +1766,57 @@ function oxO2Q(m, metalMass, label) {
   };
 }
 
+// 金属の酸化：酸化された原子・還元された原子
+function oxNumQ(m) {
+  return () => {
+    const k = m.k;
+    const t = (a, b, c, d) => `酸化された原子：${a}（${b}）、還元された原子：${c}（${d}）`;
+    return {
+      prompt: `${m.name}の酸化（${m.eqn}）で、酸化された原子と還元された原子の酸化数の変化の組合せとして最も適当なものを選べ。`,
+      ...textChoices(t(k, "0 → ＋2", "O", "0 → −2"), [
+        t("O", "0 → −2", k, "0 → ＋2"),
+        t(k, "＋2 → 0", "O", "−2 → 0"),
+        t(k, "0 → ＋1", "O", "0 → −1"),
+        t("O", "−2 → 0", k, "＋2 → 0"),
+      ]),
+      steps: [
+        `単体の ${k} と O_{2} の酸化数は 0。${m.ox} では O が −2 なので ${k} は ＋2`,
+        `${k}：0 → ＋2（増加＝酸化された）、O：0 → −2（減少＝還元された）`,
+      ],
+      explanation:
+        "酸化数が増えた原子が酸化され、減った原子が還元された。金属が酸素と結びつく反応では、金属原子が電子を失い、酸素原子が電子を受け取る。",
+    };
+  };
+}
+function oxSeigoQ() {
+  return seigoQ(
+    "金属を空気中で加熱する実験について、",
+    [
+      {
+        t: "加熱後に増えた質量は、金属と結びついた酸素の質量である。",
+        f: "加熱後に増えた質量は、金属が吸収した空気中の二酸化炭素の質量である。",
+        why: "金属は空気中の酸素と結びついて酸化物になる。増えた分は酸素",
+      },
+      {
+        t: "金属を密閉した容器の中で加熱すると、容器全体の質量は加熱の前後で変わらない。",
+        f: "金属を密閉した容器の中で加熱すると、容器全体の質量は結びついた酸素の分だけ増える。",
+        why: "結びつく酸素ははじめから容器の中にある。密閉していれば全体の質量は変わらない（質量保存の法則）",
+      },
+      {
+        t: "加熱後の物質を冷ましても、結びついた酸素ははなれず、質量はもとにもどらない。",
+        f: "加熱後の物質を冷ますと、結びついた酸素がはなれて、質量はもとの金属の質量にもどる。",
+        why: "できた酸化物は、冷ましても金属と酸素に分かれない",
+      },
+      {
+        t: "加熱が不十分だと、加熱後の質量は、十分に加熱した場合より小さくなる。",
+        f: "加熱が不十分でも、加熱後の質量は、十分に加熱した場合と同じになる。",
+        why: "酸素と結びついていない金属が残るので、結びついた酸素の質量が少ない",
+      },
+    ],
+    "質量の増加は結びついた酸素の分。質量保存の法則は、出入りのない（密閉した）ところで成り立つ。",
+  );
+}
+
 function oxidationGen() {
   const v = pick(["incomplete", "incomplete", "repeat", "mixture", "compare"]);
   if (v === "mixture" || v === "compare") return oxMixture(v);
@@ -1546,7 +1901,16 @@ ${table([
       lead,
       graphs: [],
       questions: pickQuestions(
-        [qRatio, qReacted, qPct, oxO2Q(m, a0, `はじめの${m.name} ${d2(a0)} g がすべて酸化物になったとき、`), qStir, oxColorQ(m)],
+        [
+          qRatio,
+          qReacted,
+          qPct,
+          oxO2Q(m, a0, `はじめの${m.name} ${d2(a0)} g がすべて酸化物になったとき、`),
+          qStir,
+          oxColorQ(m),
+          oxNumQ(m),
+          oxSeigoQ,
+        ],
         3,
       ),
     };
@@ -1620,7 +1984,7 @@ ${table([
     title: `${m.name}の酸化と質量の変化`,
     lead,
     graphs: [],
-    questions: pickQuestions([oxRatioQ(m), qReacted, qPct, qFull, oxGraphQ(m), qNeed, oxColorQ(m)], 3),
+    questions: pickQuestions([oxRatioQ(m), qReacted, qPct, qFull, oxGraphQ(m), qNeed, oxColorQ(m), oxNumQ(m), oxSeigoQ], 3),
   };
 }
 
@@ -1742,7 +2106,7 @@ function oxMixture(v) {
           ],
         },
       ],
-      questions: pickQuestions([qSameO, qCu, qMgPct, qO2, qMgFromCu, oxGraphQ(pick([Cu, Mg]))], 3),
+      questions: pickQuestions([qSameO, qCu, qMgPct, qO2, qMgFromCu, oxGraphQ(pick([Cu, Mg])), oxNumQ(pick([Cu, Mg])), oxSeigoQ], 3),
     };
   }
   const lead = `銅とマグネシウムの粉末を、それぞれ質量を変えて十分に加熱し、加熱後の質量をはかった。
@@ -1762,7 +2126,7 @@ ${table([
     title: "銅とマグネシウムの混合物の酸化",
     lead,
     graphs: [],
-    questions: pickQuestions([oxRatioQ(pick([Cu, Mg])), qCu, qMgPct, qO2, qSameO, qMgFromCu], 3),
+    questions: pickQuestions([oxRatioQ(pick([Cu, Mg])), qCu, qMgPct, qO2, qSameO, qMgFromCu, oxNumQ(pick([Cu, Mg])), oxSeigoQ], 3),
   };
 }
 
@@ -1816,6 +2180,49 @@ function limeQ() {
       explanation: "還元してできた銅が冷める前に空気にふれると、ふたたび酸化銅(Ⅱ)になってしまう。",
     },
   ]);
+}
+
+function cuoOxNumQ() {
+  const t = (a, b) => `CuO 中の Cu：${a}、CO_{2} 中の C：${b}`;
+  return {
+    prompt: "酸化銅(Ⅱ) CuO 中の銅原子と、二酸化炭素 CO_{2} 中の炭素原子の酸化数の組合せとして最も適当なものを選べ。",
+    ...textChoices(t("＋2", "＋4"), [t("＋1", "＋4"), t("＋2", "＋2"), t("−2", "−4"), t("＋2", "−4"), t("0", "＋4")]),
+    steps: ["化合物中の O は −2、化合物全体では酸化数の和が 0", "CuO：x ＋ (−2) ＝ 0 → Cu は ＋2。CO_{2}：y ＋ (−2) × 2 ＝ 0 → C は ＋4"],
+    explanation: "反応の前後で、Cu は ＋2 → 0、C は 0 → ＋4 と変化する。酸化数が減った Cu を含む CuO が還元され、増えた C が酸化された。",
+  };
+}
+function cuoSeigoQ() {
+  return seigoQ(
+    "この実験について、",
+    [
+      {
+        t: "加熱前の酸化銅(Ⅱ)は黒色の粉末で、反応後には赤色の銅が生じる。",
+        f: "加熱前の酸化銅(Ⅱ)は赤色の粉末で、反応後には黒色の銅が生じる。",
+        why: "CuO は黒色、銅は赤色（赤褐色）",
+      },
+      {
+        t: "炭素のかわりに水素を用いて加熱しても、酸化銅(Ⅱ)を銅に変えることができる。",
+        f: "炭素のかわりに水素を用いて加熱しても、酸化銅(Ⅱ)は変化しない。",
+        why: "水素も CuO から酸素をうばう（CuO ＋ H_{2} → Cu ＋ H_{2}O）",
+      },
+      {
+        t: "反応後に試験管に残った固体の質量は、はじめの酸化銅(Ⅱ)と炭素の質量の和より小さい。",
+        f: "反応後に試験管に残った固体の質量は、はじめの酸化銅(Ⅱ)と炭素の質量の和に等しい。",
+        why: "発生した CO_{2} が試験管から出ていくので、固体の質量はその分だけ小さくなる",
+      },
+      {
+        t: "生じた銅を薬さじでこすると、金属光沢が見られる。",
+        f: "生じた銅は、水によく溶けて青色の水溶液になる。",
+        why: "銅は金属で、こすると光沢が出る。水には溶けない",
+      },
+    ],
+    "色の変化・質量の変化・ほかの還元剤（水素）を、反応式と結びつけて整理しておく。",
+  );
+}
+// 酸化還元の小問が重ならないように、もとの小問（redoxQ・limeQ）と新しい小問を組み合わせる
+function cuoExtra() {
+  const r = pick([redoxQ, limeQ]);
+  return [r, r === redoxQ ? cuoSeigoQ : pick([cuoOxNumQ, cuoSeigoQ])];
 }
 
 function cuoGen() {
@@ -1944,7 +2351,7 @@ ${table([
           axisRange(Math.min(...res), Math.max(...res, a)),
         ),
       ],
-      questions: pickQuestions([qCO2, qNeed, qCu, qLeftC, qGraph, pick([redoxQ, limeQ])], 3),
+      questions: pickQuestions([qCO2, qNeed, qCu, qLeftC, qGraph, ...cuoExtra()], 3),
     };
   }
   if (v === "cuoVaried") {
@@ -2040,7 +2447,7 @@ ${table([
       title: "酸化銅(Ⅱ)の量を変えた還元の実験",
       lead,
       graphs: [],
-      questions: pickQuestions([qCO2, qYst, qGraph, qCuO, qCu, pick([redoxQ, limeQ])], 3),
+      questions: pickQuestions([qCO2, qYst, qGraph, qCuO, qCu, ...cuoExtra()], 3),
     };
   }
   // 1回の実験 ＋ 石灰水
@@ -2124,7 +2531,7 @@ ${table([
     title: "酸化銅(Ⅱ)と炭素の反応",
     lead,
     graphs: [],
-    questions: pickQuestions([qCO2, qPpt, qCu, qComp, qLeft, pick([redoxQ, limeQ])], 3),
+    questions: pickQuestions([qCO2, qPpt, qCu, qComp, qLeft, ...cuoExtra()], 3),
   };
 }
 
@@ -2267,6 +2674,30 @@ function cuso4ColorQ() {
   };
 }
 
+function hydSeigoQ() {
+  return seigoQ(
+    "水和物を加熱して水和水を取り除く実験について、",
+    [
+      {
+        t: "加熱前の結晶の質量を2倍にすると、加熱後に残る無水物の質量も2倍になる。",
+        f: "加熱前の結晶の質量を2倍にしても、加熱後に残る無水物の質量は変わらない。",
+        why: "結晶の中の無水物の割合は一定なので、無水物の質量は結晶の質量に比例する",
+      },
+      {
+        t: "加熱で質量が減るのは、結晶中の水和水が水蒸気となって出ていくからである。",
+        f: "加熱で質量が減るのは、無水物が空気中の酸素と反応して気体になるからである。",
+        why: "減った質量は水和水の質量。無水物はるつぼに残る",
+      },
+      {
+        t: "加熱が不十分なまま質量をはかると、この実験から求めた水和水の数は実際より小さくなる。",
+        f: "加熱が不十分なまま質量をはかると、この実験から求めた水和水の数は実際より大きくなる。",
+        why: "水和水が残っていると、失った水の質量が小さく測られるので、水和水の数も小さく求まる",
+      },
+    ],
+    "減った質量が水和水、残った質量が無水物。どちらの値がずれるかを考えると、求める値のずれる向きがわかる。",
+  );
+}
+
 function hydrateGen() {
   const v = pick(["nDet", "nDet", "cuso4TG", "identify", "dissolve"]);
   if (v === "cuso4TG") return cuso4TG();
@@ -2294,7 +2725,7 @@ function hydrateGen() {
       lead,
       graphs: [],
       questions: pickQuestions(
-        [hydMolarityQ(h, m0), hydMassPctQ(h), hydPrepQ(h), qHeat, hydWaterPctQ(h), ...(h.n === 5 ? [cuso4ColorQ] : [hydProcQ])],
+        [hydMolarityQ(h, m0), hydMassPctQ(h), hydPrepQ(h), qHeat, hydWaterPctQ(h), ...(h.n === 5 ? [cuso4ColorQ] : [hydProcQ]), hydSeigoQ],
         3,
       ),
     };
@@ -2362,6 +2793,30 @@ function hydrateGen() {
         "結晶の中の水の割合は一定なので、比例のグラフになる。残った無水物の割合（1 − 傾き）や、水 ÷ 無水物の値と取りちがえないこと。",
     };
   };
+  // 実験Ⅱ：加熱後の無水物に水蒸気を吸収させる（実験Ⅰの無水物の物質量を基準にする）
+  const qRehyd = () => {
+    const ks = { "CuSO_{4}": [1, 3], "MgSO_{4}": [1, 6], "Na_{2}CO_{3}": [1, 7], "BaCl_{2}": [1], "ZnSO_{4}": [1, 6] }[h.anh] || [];
+    need(ks.length > 0);
+    const k = pick(ks);
+    const mf = mfs[2];
+    const Y = r2(mf + ss[2] * 18 * k);
+    const nA = mf / h.aM;
+    const kc = (Y - mf) / 18 / nA;
+    need(Math.abs(kc - k) < 0.05);
+    const a = answer(kc, { dp: 0 });
+    return {
+      prompt: `上の実験（実験Ⅰ）に続けて、実験Ⅱとして、試料3を加熱したあとに残った ${h.anh} を湿った空気中にしばらく置いたところ、水蒸気を吸収して質量が ${d2(Y)} g になった。このとき、${h.anh} 1 mol あたり何 mol の水を吸収したか。`,
+      ...a,
+      unit: "mol",
+      steps: [
+        `実験Ⅰの試料3：${h.anh} ＝ ${d2(mf)} ÷ ${h.aM} ＝ ${giv(nA)} mol`,
+        `吸収した水 ＝ ${d2(Y)} − ${d2(mf)} ＝ ${d2(Y - mf)} g ＝ ${giv((Y - mf) / 18)} mol`,
+        `${giv((Y - mf) / 18)} ÷ ${giv(nA)} ＝ ${a.display}`,
+      ],
+      explanation:
+        "無水物の物質量は、水を失っても吸収しても変わらない。それを基準にして、増えた水の物質量を割る。はじめの結晶の質量と比べないこと。",
+    };
+  };
   const lead = `${h.name}の水和物 ${hydF(h)} の結晶をるつぼに入れて質量をはかり、質量が変化しなくなるまで加熱して水和水をすべて失わせたあと、再び質量をはかった。結晶の質量を変えて3回行った結果を表に示す。${h.anh} の式量は ${h.aM}、H_{2}O の分子量は 18 とする。
 
 ${table([
@@ -2374,7 +2829,7 @@ ${table([
     title: `${h.name}の水和物に含まれる水`,
     lead,
     graphs: [],
-    questions: pickQuestions([qN, hydWaterPctQ(hn), qGraph, hydMolarityQ(hn, m0s[1]), hydMassPctQ(hn), hydProcQ()], 3),
+    questions: pickQuestions([qN, hydWaterPctQ(hn), qGraph, hydMolarityQ(hn, m0s[1]), hydMassPctQ(hn), hydProcQ(), qRehyd, hydSeigoQ], 3),
   };
 }
 
@@ -2483,7 +2938,7 @@ ${table([
         series: [{ name: "固体", points: pts, legend: false, marker: "none" }],
       },
     ],
-    questions: pickQuestions([qX, qFormula, qMassAt, qLost, hydWaterPctQ(hc), cuso4ColorQ], 3),
+    questions: pickQuestions([qX, qFormula, qMassAt, qLost, hydWaterPctQ(hc), cuso4ColorQ, hydSeigoQ], 3),
   };
 }
 
@@ -2546,7 +3001,7 @@ function hydIdentify() {
     title: "水和物の加熱による金属の決定",
     lead,
     graphs: [],
-    questions: pickQuestions([qA, qAnhM, hydWaterPctQ(h, preX), hydMolarityQ(h, m0, preX), hydProcQ()], 3),
+    questions: pickQuestions([qA, qAnhM, hydWaterPctQ(h, preX), hydMolarityQ(h, m0, preX), hydProcQ(), hydSeigoQ], 3),
   };
 }
 
@@ -2588,8 +3043,79 @@ function gasDesc(F, r) {
   return parts.length === 1 ? `${parts[0]}だけ` : parts.join("と");
 }
 
+// 炭化水素などの完全燃焼の係数（CxHyOz ＋ bO2 → cCO2 ＋ dH2O を最も簡単な整数にする）
+function burnCoef([x, y, z]) {
+  for (const k of [1, 2, 4]) {
+    const b = (x + y / 4 - z / 2) * k;
+    const d = (y / 2) * k;
+    if (Number.isInteger(b) && Number.isInteger(d)) return [k, b, x * k, d];
+  }
+  return null;
+}
+const coefWrongs = ([a, b, c, d]) => [
+  [a, b + 1, c, d],
+  [a, b - 1, c, d],
+  [a, b, d, c],
+  [a, b, c, 2 * d],
+  [2 * a, b, c, d],
+  [a, b, c, d + 1],
+  [a, b, c + 1, d],
+];
+function burnCoefQ(cpd, pre) {
+  const [x, y, z] = cpd.c;
+  const ok = burnCoef(cpd.c);
+  const [a, b, c, d] = ok;
+  return {
+    prompt: `${pre}${cpd.name} ${cpd.f} を完全燃焼させたときの化学反応式を次のように表す。係数 a〜d の組合せとして最も適当なものを選べ。ただし、係数は最も簡単な整数の比とし、1 の場合も省略しないものとする。\na${cpd.f} ＋ bO_{2} → cCO_{2} ＋ dH_{2}O`,
+    ...coefChoices(["a", "b", "c", "d"], ok, shuffle(coefWrongs(ok))),
+    steps: [
+      `${cpd.f} の係数を ${a} とすると、C は ${a * x} 個 → c ＝ ${c}、H は ${a * y} 個 → d ＝ ${d}`,
+      `O：右辺は 2 × ${c} ＋ ${d} ＝ ${2 * c + d} 個${z ? `。左辺の ${cpd.f} に ${a * z} 個あるので、O_{2} から ${2 * c + d - a * z} 個` : ""} → b ＝ ${b}`,
+      `(a, b, c, d) ＝ (${ok.join(", ")})`,
+    ],
+    explanation:
+      "C → H → O の順に原子の数をそろえ、最後に O_{2} の係数を決める。分数になったら全体を整数倍して、最も簡単な整数の比にする。",
+  };
+}
+const OTHER_FUELS = [
+  { name: "エタン", f: "C_{2}H_{6}", c: [2, 6, 0] },
+  { name: "エチレン", f: "C_{2}H_{4}", c: [2, 4, 0] },
+  { name: "ブタン", f: "C_{4}H_{10}", c: [4, 10, 0] },
+  { name: "アセチレン", f: "C_{2}H_{2}", c: [2, 2, 0] },
+  { name: "エタノール", f: "C_{2}H_{5}OH", c: [2, 6, 1] },
+];
+const gasCoefQ = () => burnCoefQ(pick(OTHER_FUELS), "燃料のかわりに、");
+// 燃料に含まれる原子の酸化数の変化
+const GAS_OXN = {
+  H2: { atom: "H", ok: "0 → ＋1", wr: ["＋1 → 0", "0 → −1", "0 → ＋2", "−1 → ＋1"], why: "H_{2}（単体）の H は 0、H_{2}O の H は ＋1" },
+  CO: {
+    atom: "C",
+    ok: "＋2 → ＋4",
+    wr: ["＋4 → ＋2", "−2 → ＋4", "0 → ＋4", "＋2 のまま変化しない"],
+    why: "CO：x ＋ (−2) ＝ 0 → ＋2。CO_{2}：x ＋ (−2) × 2 ＝ 0 → ＋4",
+  },
+  CH4: {
+    atom: "C",
+    ok: "−4 → ＋4",
+    wr: ["＋4 → −4", "＋4 のまま変化しない", "−4 → 0", "0 → ＋4"],
+    why: "CH_{4}：x ＋ (＋1) × 4 ＝ 0 → −4。CO_{2}：x ＋ (−2) × 2 ＝ 0 → ＋4",
+  },
+};
+function gasOxNumQ(F) {
+  return () => {
+    const g = GAS_OXN[F.k];
+    need(g);
+    return {
+      prompt: `この燃焼で、${F.name} ${F.f} に含まれる ${g.atom} 原子の酸化数はどのように変化するか。最も適当なものを選べ。`,
+      ...textChoices(g.ok, g.wr),
+      steps: ["化合物中の H は ＋1、O は −2、単体は 0。化合物全体では酸化数の和が 0", g.why],
+      explanation: `燃焼は酸素との酸化還元反応。燃料中の ${g.atom} の酸化数が増え（酸化され）、O_{2} の O は 0 → −2 と減る（還元される）。`,
+    };
+  };
+}
+
 function gasGen() {
-  if (Math.random() < 0.4) return gasFixed();
+  if (Math.random() < 0.4) return gasFixed(Math.random() < 0.4);
   const F = pick(FUELS);
   const V = pick([50, 100, 100, 150, 200]);
   const d = V / 10;
@@ -2766,13 +3292,13 @@ ${table([
         series: [{ name: "反応後の気体", points: colX.map((x, i) => [x, colR[i]]), legend: false, marker: "circle" }],
       },
     ],
-    questions: pickQuestions([qRes, qMin, qGraph, qComp, qCO2, qNaOH, qInv], 3),
+    questions: pickQuestions([qRes, qMin, qGraph, qComp, qCO2, qNaOH, qInv, gasCoefQ, gasOxNumQ(F)], 3),
   };
 }
 
 // 燃料の体積を一定にして、混ぜる酸素の体積を変える
 const WATER_H = { H2: 1, CO: 0, CH4: 2, C3H8: 4 }; // 燃料 1 分子からできる H2O の数
-function gasFixed() {
+function gasFixed(talk = false) {
   const F = pick(FUELS);
   const a = pick([20, 30, 40, 50]);
   const yst = F.o * a;
@@ -2886,7 +3412,15 @@ function gasFixed() {
       explanation: "CO_{2} は酸性の気体なので塩基の水溶液に吸収される。余った燃料や酸素は吸収されない。",
     };
   };
-  const lead = `${F.name} ${F.f} を ${a} mL ずつはかり取り、それぞれに体積を変えて酸素を混ぜ、完全に反応させた。反応後にもとの温度・圧力にもどして、残った気体の体積をはかった。結果を表と図1に示す。反応は ${F.eqn} で表される。${F.k === "CO" ? "" : "生じた水はすべて液体となり、その体積と水蒸気は無視できるものとする。"}
+  const water = F.k === "CO" ? "" : "生じた水はすべて液体となり、その体積と水蒸気は無視できるものとする。";
+  // 会話文の場面：燃料の体積・条件・反応式は先生と生徒の会話の中にある
+  const intro = talk
+    ? `先生：「${F.name} ${F.f} を ${a} mL ずつはかり取って、それぞれに体積を変えて酸素を混ぜ、点火して完全に反応させよう。」
+生徒：「反応後の気体の体積は、すぐにはかればいいですか。」
+先生：「いや、もとの温度・圧力にもどしてからはかるんだ。${F.k === "CO" ? "" : "生じた水はすべて液体になるので、その体積と水蒸気は無視していいよ。"}反応は ${F.eqn} で表されるね。」
+生徒：「結果を表と図1にまとめました。」`
+    : `${F.name} ${F.f} を ${a} mL ずつはかり取り、それぞれに体積を変えて酸素を混ぜ、完全に反応させた。反応後にもとの温度・圧力にもどして、残った気体の体積をはかった。結果を表と図1に示す。反応は ${F.eqn} で表される。${water}`;
+  const lead = `${intro}
 
 ${table([
   ["混ぜた酸素（mL）", ...ys.map(vol)],
@@ -2906,7 +3440,7 @@ ${table([
         [{ name: "反応後の気体", points: ys.map((y, i) => [y, res[i]]), legend: false, marker: "circle" }],
       ),
     ],
-    questions: pickQuestions([qRes, qNeed, qGraph, qComp, qCO2], 3),
+    questions: pickQuestions([qRes, qNeed, qGraph, qComp, qCO2, gasCoefQ, gasOxNumQ(F)], 3),
   };
 }
 
