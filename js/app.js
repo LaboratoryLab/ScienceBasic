@@ -4,7 +4,7 @@ import { SUBJECTS, findSubject, sectionOf } from "./subjects.js";
 import * as record from "./record.js";
 import { parseNumber, isClose } from "./answer.js";
 import { mountGraphs, mountFigure, mountWalkthrough } from "./graph.js";
-import { normalize, matches, termRow, glossaryQuestionHtml, glossaryResultHtml, glossarySummaryHtml } from "./glossary.js";
+import { normalize, matches, termRow, glossaryQuestionHtml, glossaryResultHtml, glossarySummaryHtml, markOf } from "./glossary.js";
 import { renderCalcList, renderCalcGen } from "./calc.js";
 
 const app = document.getElementById("app");
@@ -1047,7 +1047,7 @@ async function renderGlossaryList() {
   const topicsOf = (u) => [...new Set(terms.filter((t) => t.unit === u).map((t) => t.topic))];
   app.innerHTML = `
     <h1>${escapeHtml(subject.name)}の用語集</h1>
-    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、その語の説明として正しいものを選ぶ4択の問が並んでいます。選択肢を選ぶとその場で正誤と解説が出て、全問答えると、その語のまとめと、紛らわしい語のまとめが出ます。</p>
+    <p class="lead-note">共通テストのために知っておきたい語を、単元ごとに集めました。語を開くと、その語の説明として正しいものを選ぶ4択の問が並んでいます。選択肢を選ぶとその場で正誤と解説が出て、全問答えると、その語のまとめと、紛らわしい語のまとめが出ます。一度解いた問の解説は、いつでも見直せます。</p>
     <div class="gl-search">
       <input type="search" class="gl-input" placeholder="語を探す（ひらがな・カタカナどちらでも）" aria-label="語を探す" autocomplete="off" />
     </div>
@@ -1172,6 +1172,9 @@ async function renderGlossaryTerm(id) {
     </div>`;
 
   const quiz = app.querySelector(".gl-quiz");
+  // 一度解いた問は、答えを残して次に開いたときも解説を出す（2026-12-25 ゆうさん）
+  const recKey = `${subject.key}:${t.id}`;
+  const rec = record.getGlossary(recKey);
   const build = () => {
     quiz.innerHTML = `
       <section class="panel questions">
@@ -1181,32 +1184,69 @@ async function renderGlossaryTerm(id) {
           <span></span>
         </div>
       </section>
-      <section class="panel gl-summary" hidden></section>`;
+      <details class="panel gl-past gl-past-summary" hidden><summary>まとめを見る</summary><div class="gl-summary"></div></details>
+      <section class="panel gl-summary gl-summary-now" hidden></section>`;
     let done = 0;
+    const answer = (box, q, picked) => {
+      box.dataset.answered = "1";
+      box.querySelectorAll("input").forEach((x, k) => {
+        x.disabled = true;
+        x.checked = k === picked;
+      });
+      box.querySelectorAll(".choices label").forEach((lb, k) => {
+        if (q.choices[k].ok) lb.classList.add("correct");
+        else if (k === picked) lb.classList.add("wrong");
+      });
+      box.querySelector(".gl-past").hidden = true;
+      const res = box.querySelector(".result");
+      res.innerHTML = glossaryResultHtml(q, picked, byId, hrefOf);
+      res.hidden = false;
+      quiz.querySelector('[data-action="reset"]').hidden = false;
+      if (++done === t.questions.length) {
+        const sum = quiz.querySelector(".gl-summary-now");
+        sum.innerHTML = glossarySummaryHtml(t, byId, hrefOf);
+        sum.hidden = false;
+        quiz.querySelector(".gl-past-summary").hidden = true;
+      }
+    };
     quiz.querySelectorAll(".question").forEach((box) => {
       const q = t.questions[Number(box.dataset.qi)];
       // 選択肢を選んだ時点で答え合わせする（「解答する」は挟まない）
       box.querySelector(".choices").addEventListener("change", (e) => {
         if (!e.target.matches('input[type="radio"]') || box.dataset.answered) return;
-        box.dataset.answered = "1";
         const picked = Number(e.target.value);
-        box.querySelectorAll("input").forEach((x) => (x.disabled = true));
-        box.querySelectorAll(".choices label").forEach((lb, k) => {
-          if (q.choices[k].ok) lb.classList.add("correct");
-          else if (k === picked) lb.classList.add("wrong");
-        });
-        const res = box.querySelector(".result");
-        res.innerHTML = glossaryResultHtml(q, picked, byId, hrefOf);
-        res.hidden = false;
-        quiz.querySelector('[data-action="reset"]').hidden = false;
-        if (++done === t.questions.length) {
-          const sum = quiz.querySelector(".gl-summary");
-          sum.innerHTML = glossarySummaryHtml(t, byId, hrefOf);
-          sum.hidden = false;
-        }
+        answer(box, q, picked);
+        rec.q[markOf(q.stem)] = { p: markOf(q.choices[picked].text), a: 1 };
+        if (done === t.questions.length) rec.all = true;
+        record.saveGlossary(recKey, rec);
       });
+      // 前に解いた問：答えを表示中ならそのまま戻し、「やり直す」のあとなら解説を折りたたみで置く
+      const old = rec.q[markOf(q.stem)];
+      if (!old) return;
+      const picked = q.choices.findIndex((c) => markOf(c.text) === old.p);
+      if (old.a && picked >= 0) {
+        answer(box, q, picked);
+        return;
+      }
+      box.querySelector(".gl-past-body").innerHTML = glossaryResultHtml(q, picked, byId, hrefOf, true);
+      box.querySelector(".gl-past").hidden = false;
     });
+    if (done) {
+      quiz
+        .querySelector(".questions")
+        .insertAdjacentHTML(
+          "afterbegin",
+          `<p class="restored-note">前に解いた答えと解説を表示しています。下の「やり直す」で解き直せます。</p>`,
+        );
+    }
+    if (rec.all && done < t.questions.length) {
+      const past = quiz.querySelector(".gl-past-summary");
+      past.querySelector(".gl-summary").innerHTML = glossarySummaryHtml(t, byId, hrefOf);
+      past.hidden = false;
+    }
     quiz.querySelector('[data-action="reset"]').addEventListener("click", () => {
+      Object.values(rec.q).forEach((x) => delete x.a);
+      record.saveGlossary(recKey, rec);
       build();
       scrollToTop(quiz);
     });
@@ -1269,7 +1309,7 @@ async function renderRecord(only = "") {
     <p class="record-summary">解いた問題 <strong>${solvedCount}</strong> / ${listed.length}問${
       sumT ? `　前回の正答率 <strong>${Math.round((100 * sumC) / sumT)}%</strong>（${sumC}/${sumT}問）` : ""
     }${missCount ? `　<a href="${link("review")}">間違えた問題 ${missCount}問を解き直す</a>` : ""}</p>
-    <p class="lead-note">記録はこの端末のブラウザにだけ保存されます。正答の記録は左が古く、右が前回です。「記録を消す」は生物基礎・化学基礎の両方の記録を消します。</p>
+    <p class="lead-note">記録はこの端末のブラウザにだけ保存されます。正答の記録は左が古く、右が前回です。「記録を消す」は生物基礎・化学基礎の両方の記録と、用語集で解いた記録を消します。</p>
     ${showP ? `${showJ ? "<h2>②問題演習</h2>" : ""}${table(pRows)}` : ""}
     ${showJ ? `${showP ? "<h2>④実践演習</h2>" : ""}${table(jRows)}` : ""}
     <div class="nav-row"><button class="btn secondary" data-action="clear">記録を消す</button></div>`;

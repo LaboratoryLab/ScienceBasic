@@ -1198,6 +1198,21 @@ body.sim-open {
   color: var(--ng);
 }
 
+/* 前に解いた問の解説・まとめ（「やり直す」のあとに開ける） */
+.gl-past {
+  margin-top: 10px;
+}
+
+.gl-past > summary {
+  cursor: pointer;
+  color: var(--green);
+  font-weight: 700;
+}
+
+.gl-past-summary > .gl-summary {
+  margin-top: 12px;
+}
+
 .gl-summary h2:first-child {
   margin-top: 0;
 }

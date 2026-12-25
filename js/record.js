@@ -21,7 +21,9 @@ export function save(problemId, correct, total, perQ, answers = null, sig = null
   const all = load();
   const prev = all[problemId];
   const at = new Date().toISOString();
-  const history = historyOf(prev).concat([{ c: correct, t: total, at }]).slice(-HISTORY_MAX);
+  const history = historyOf(prev)
+    .concat([{ c: correct, t: total, at }])
+    .slice(-HISTORY_MAX);
   all[problemId] = {
     attempts: (prev ? prev.attempts : 0) + 1,
     lastCorrect: correct,
@@ -49,11 +51,46 @@ export function historyOf(r) {
 // 前回、全問正解でなかった（復習が要る）
 export const missedLast = (r) => !!r && r.lastCorrect < r.lastTotal;
 // 前回は全問正解だが、それより前に間違えたことがある
-export const missedBefore = (r) => !!r && !missedLast(r) && historyOf(r).slice(0, -1).some((h) => h.c < h.t);
+export const missedBefore = (r) =>
+  !!r &&
+  !missedLast(r) &&
+  historyOf(r)
+    .slice(0, -1)
+    .some((h) => h.c < h.t);
+
+// 用語集の記録。語ごとに { q: { 問の目印: { p: 前に選んだ選択肢の目印, a: 1（答えを表示中）} }, all: 1（全問解いたことがある）}。
+// 一度解いた問は、「やり直す」のあとも残す（a だけ消える）ので、解説はいつでも開ける。
+const GL_KEY = "seibutsu-kiso-jikken:glossary:v1";
+// 保存できない環境でも、ページを閉じるまでは残す
+let glMemory = {};
+
+function loadGlossaryAll() {
+  try {
+    return JSON.parse(localStorage.getItem(GL_KEY)) || glMemory;
+  } catch {
+    return glMemory;
+  }
+}
+
+export function getGlossary(termId) {
+  const r = loadGlossaryAll()[termId];
+  return { q: (r && r.q) || {}, all: !!(r && r.all) };
+}
+
+export function saveGlossary(termId, r) {
+  glMemory = { ...loadGlossaryAll(), [termId]: r.all ? { q: r.q, all: 1 } : { q: r.q } };
+  try {
+    localStorage.setItem(GL_KEY, JSON.stringify(glMemory));
+  } catch {
+    // 保存できない環境では glMemory だけに残す
+  }
+}
 
 export function clear() {
+  glMemory = {};
   try {
     localStorage.removeItem(KEY);
+    localStorage.removeItem(GL_KEY);
   } catch {
     // 保存できない環境では何もしない
   }

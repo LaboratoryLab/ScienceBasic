@@ -1,7 +1,8 @@
 // 用語集（知識の確認）。語のデータは科目ごとのフォルダ（js/subjects.js の glossary.dir）に、小単元ごとのファイルで置く。
 // 一覧（#yg）は単元 → 小単元 → ファイルの順。語のページは #yg-<語のid>。
 // 語のページは共通テスト方式の4択の問だけで始まり（選択肢を選ぶとその場で正誤と解説が出る）、全問答えると、その語のまとめ（各問の point）と
-// 紛らわしい語のまとめ（brief）が出る（語に table があれば、そのあとに一覧の表）。ここは画面の文字列づくりと検索だけ。読み込み・画面の切り替えは js/app.js。
+// 紛らわしい語のまとめ（brief）が出る（語に table があれば、そのあとに一覧の表）。
+// 答えは js/record.js に残し、次に開いたときも答え・解説・まとめをそのまま出す。「やり直す」のあとも、解説とまとめは折りたたみで開ける。ここは画面の文字列づくりと検索だけ。読み込み・画面の切り替えは js/app.js。
 import { blocks, inline, escapeHtml, circled } from "./text.js";
 
 // 検索用に表記をそろえる：全角英数→半角、大文字→小文字、カタカナ→ひらがな、空白を除く
@@ -46,6 +47,7 @@ export function glossaryQuestionHtml(t, q, i) {
           )
           .join("")}
       </ul>
+      <details class="gl-past" hidden><summary>前に解いた問の解説を見る</summary><div class="gl-past-body"></div></details>
       <div class="result" hidden></div>
     </div>`;
 }
@@ -56,8 +58,16 @@ function aboutHtml(about, byId, hrefOf) {
   return other ? `<a href="${hrefOf(other.id)}">${inline(other.term)}</a>` : inline(about);
 }
 
-// 答え合わせの結果と、4つの選択肢それぞれの解説
-export function glossaryResultHtml(q, picked, byId, hrefOf) {
+// 記録用の目印（文の短いハッシュ）。問や選択肢の順を入れかえても、文が同じなら同じ目印になる
+export function markOf(s) {
+  let h = 0;
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0;
+  return h.toString(36);
+}
+
+// 答え合わせの結果と、4つの選択肢それぞれの解説。
+// past：前に解いた問の解説を、解き直す前に開くとき（picked は前回の答え。選択肢の文が変わっていて不明なら -1）
+export function glossaryResultHtml(q, picked, byId, hrefOf, past = false) {
   const ans = q.choices.findIndex((c) => c.ok);
   const ok = picked === ans;
   const rows = q.choices
@@ -67,7 +77,10 @@ export function glossaryResultHtml(q, picked, byId, hrefOf) {
       return `<li><span class="num">${circled(k + 1)}</span>${mark}<span>${about}${c.why ? inline(c.why) : c.ok ? "正しい。" : ""}</span></li>`;
     })
     .join("");
-  return `<p class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正解は${circled(ans + 1)}</p>
+  const verdict = past
+    ? `<p class="verdict">正解は${circled(ans + 1)}${picked >= 0 ? `（前回は${circled(picked + 1)}を選んで${ok ? "正解" : "不正解"}）` : ""}</p>`
+    : `<p class="verdict ${ok ? "ok" : "ng"}">${ok ? "正解" : "不正解"}　正解は${circled(ans + 1)}</p>`;
+  return `${verdict}
     <ul class="gl-explain">${rows}</ul>`;
 }
 
